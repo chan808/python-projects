@@ -148,10 +148,11 @@ class BaseScraper:
                         from utils.image_downloader import download_product_images, get_image_output_dir
                         ref = product.get("reference") or f"product_{i}"
                         dest = get_image_output_dir(brand_id, ref)
-                        local_paths = download_product_images(image_urls, dest, self.driver)
+                        process_images = scraping_settings.get("process_images", False)
+                        download_dest = dest / "original"
+                        local_paths = download_product_images(image_urls, download_dest, self.driver)
                         if local_paths:
                             product["image_local_paths"] = ", ".join(local_paths)
-                        process_images = scraping_settings.get("process_images", False)
                         if process_images and local_paths:
                             from utils.image_processor import process_downloaded_images
                             processed = process_downloaded_images(local_paths)

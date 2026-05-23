@@ -277,7 +277,7 @@ def run_inventory_check(
     config: dict,
     brand_id: str,
 ) -> None:
-    from openpyxl import load_workbook
+    from utils.stock_excel import get_stock_excel_path, load_skus_from_main_excel, save_stock_results
 
     if brand_id == "lv":
         from utils.lv_stock_api import fetch_stores_with_stock_via_driver
@@ -292,30 +292,26 @@ def run_inventory_check(
         return
 
     try:
-        workbook = load_workbook(excel_path)
+        tasks = load_skus_from_main_excel(excel_path, selected_sheets)
     except PermissionError:
         st.error(f"엑셀 파일이 열려 있습니다. 닫은 후 다시 시도하세요: {excel_path.name}")
         return
-
-    tasks = []
-    for sheet_name in selected_sheets:
-        if sheet_name not in workbook.sheetnames:
-            continue
-        for row in workbook[sheet_name].iter_rows(min_row=2):
-            reference = str(row[2].value or "").strip()
-            if reference:
-                tasks.append((row, reference))
 
     if not tasks:
         st.warning("선택한 시트에 레퍼런스가 있는 상품이 없습니다.")
         return
 
+    stock_path = get_stock_excel_path(excel_path)
     total = len(tasks)
     init_text = "브라우저 세션 초기화 중..." if needs_browser else "초기화 중..."
     progress_bar = st.progress(0.0, text=init_text)
     status = st.empty()
 
     driver = None
+    results: list[dict] = []
+    success_count = 0
+    fail_count = 0
+
     try:
         if needs_browser:
             from selenium.webdriver.support.ui import WebDriverWait
@@ -327,26 +323,22 @@ def run_inventory_check(
             WebDriverWait(driver, 20).until(EC.presence_of_element_located((By.TAG_NAME, "body")))
             time.sleep(random.uniform(4, 6))
 
-        success_count = 0
-        fail_count = 0
-
-        for i, (row, reference) in enumerate(tasks):
-            category = str(row[5].value or "")
-            status.caption(f"{category} — {reference} ({i + 1}/{total})")
+        for i, item in enumerate(tasks):
+            status.caption(f"{item['category']} — {item['reference']} ({i + 1}/{total})")
 
             try:
-                stores = fetch_stores_with_stock_via_driver(driver, reference)
-                row[10].value = ", ".join(stores)
+                stores = fetch_stores_with_stock_via_driver(driver, item["reference"])
+                results.append({**item, "stores": stores})
                 success_count += 1
             except Exception as exc:
-                row[10].value = f"[오류] {exc}"
+                results.append({**item, "stores": [], "error": str(exc)})
                 fail_count += 1
 
             progress_bar.progress((i + 1) / total, text=f"{i + 1}/{total} 처리 중")
 
             if (i + 1) % 20 == 0:
                 try:
-                    save_excel_workbook(workbook, excel_path)
+                    save_stock_results(stock_path, results)
                 except PermissionError:
                     pass
 
@@ -358,7 +350,7 @@ def run_inventory_check(
             driver.quit()
 
     try:
-        save_excel_workbook(workbook, excel_path)
+        save_stock_results(stock_path, results)
     except PermissionError as exc:
         st.error(str(exc))
         return
@@ -366,9 +358,9 @@ def run_inventory_check(
     progress_bar.progress(1.0, text="완료")
 
     if fail_count == 0:
-        st.success(f"완료: {success_count}개 처리. 저장 위치: {excel_path}")
+        st.success(f"완료: {success_count}개 처리. 저장 위치: {stock_path}")
     else:
-        st.warning(f"완료: 성공 {success_count}개, 실패 {fail_count}개. 저장 위치: {excel_path}")
+        st.warning(f"완료: 성공 {success_count}개, 실패 {fail_count}개. 저장 위치: {stock_path}")
 
 
 # ── UI ───────────────────────────────────────────────────────────────────────
@@ -466,7 +458,10 @@ def _inventory_mode_ui(brand_summaries: list) -> None:
     sheet_names = wb.sheetnames
     wb.close()
 
-    st.caption(f"파일: {excel_path}")
+    from utils.stock_excel import get_stock_excel_path
+    stock_path = get_stock_excel_path(excel_path)
+    st.caption(f"상품 파일: {excel_path}")
+    st.caption(f"재고 저장: {stock_path}{'  (기존 파일에 업데이트)' if stock_path.exists() else '  (신규 생성)'}")
 
     selected_sheets = st.multiselect(
         "확인할 카테고리 (시트)",
