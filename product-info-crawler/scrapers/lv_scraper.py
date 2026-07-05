@@ -9,7 +9,6 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
 from utils.helper import parse_price
-from utils.lv_stock_api import fetch_stores_with_stock_via_driver
 
 from .base_scraper import BaseScraper
 
@@ -67,18 +66,6 @@ class LvScraper(BaseScraper):
             )
         except Exception:
             pass
-
-    def parse_detail(self, url: str) -> dict:
-        result = super().parse_detail(url)
-        # URL 끝 세그먼트가 SKU (예: .../M46990)
-        sku = url.rstrip("/").split("/")[-1]
-        if sku and self.driver:
-            try:
-                stores = fetch_stores_with_stock_via_driver(self.driver, sku)
-                result["store_inventory"] = ", ".join(stores)
-            except Exception as e:
-                result["store_inventory"] = f"[API_ERROR] {e}"
-        return result
 
     def _parse_detail_from_next_data(self, html: str) -> dict:
         # LV는 __NEXT_DATA__가 아닌 window.__NUXT__를 사용하므로 항상 빈 dict 반환

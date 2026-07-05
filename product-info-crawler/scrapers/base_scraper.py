@@ -119,17 +119,23 @@ class BaseScraper:
         checkpoint_interval = int(scraping_settings.get("detail_checkpoint_interval", 10))
         brand_id = self.config.get("brand", {}).get("id", "unknown")
         fail_count = 0
+        is_first_request = True
 
         for i, product in enumerate(products):
             if on_progress:
                 on_progress(i + 1, len(products), product.get("name", ""))
 
+            # 이전 실행에서 이미 수집된 상품은 건너뜀 (재시작 재개 전략)
+            if product.get("_detail_done"):
+                continue
+
             url = product.get("url")
             if not url:
                 continue
 
-            if i > 0:
+            if not is_first_request:
                 time.sleep(delay * random.uniform(0.8, 1.3))
+            is_first_request = False
 
             try:
                 detail = self.parse_detail(url)
@@ -261,7 +267,6 @@ class BaseScraper:
             "description": self._extract_description(product),
             "sizes": self._extract_sizes(product),
             "image_urls": self._extract_image_urls(product),
-            "store_inventory": "",
         }
 
     def _fill_from_selectors(self, html: str, result: dict) -> None:

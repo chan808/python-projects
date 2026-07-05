@@ -37,6 +37,32 @@ STOCK_CHECK_SUPPORTED_BRANDS = {"lv", "dior"}
 
 # ── 상품 수집 ────────────────────────────────────────────────────────────────
 
+def _load_existing_details(excel_path: Path, category_name: str) -> dict[str, dict]:
+    """메인 엑셀 category 시트에서 이미 상세정보(설명 또는 소재)가 있는 상품 데이터를 반환.
+    반환: {레퍼런스: {colors, material, sizes, description}} — 재시작 시 재수집 건너뛰기용."""
+    if not excel_path or not excel_path.exists():
+        return {}
+    from openpyxl import load_workbook
+    wb = load_workbook(excel_path, read_only=True)
+    result: dict[str, dict] = {}
+    if category_name not in wb.sheetnames:
+        wb.close()
+        return result
+    for row in wb[category_name].iter_rows(min_row=2, values_only=True):
+        ref = str(row[2] or "").strip()       # C: 레퍼런스
+        material = str(row[4] or "").strip()  # E: 소재
+        description = str(row[8] or "").strip()  # I: 설명
+        if ref and (material or description):
+            result[ref] = {
+                "colors": str(row[3] or "").strip(),
+                "material": material,
+                "sizes": str(row[7] or "").strip(),
+                "description": description,
+            }
+    wb.close()
+    return result
+
+
 def build_driver(config: dict) -> uc.Chrome:
     chrome_options = uc.ChromeOptions()
     scraping_settings = config.get("scraping_settings", {})
@@ -174,6 +200,19 @@ def run_scraping(
                     detail_status = status_container.empty()
                     checkpoint_warnings: list[str] = []
 
+                    # APPEND 모드: 이전 실행에서 이미 상세정보가 있는 상품은 기존 데이터를
+                    # 복원 후 건너뜀. OVERWRITE 모드는 항상 전체 재수집.
+                    if write_mode == WRITE_MODE_APPEND and storage_target == STORAGE_TARGET_EXCEL:
+                        existing = _load_existing_details(excel_path, category_name)
+                        if existing:
+                            for p in products:
+                                if p.get("reference") in existing:
+                                    p.update(existing[p["reference"]])
+                                    p["_detail_done"] = True
+                            skip_count = sum(1 for p in products if p.get("_detail_done"))
+                            if skip_count:
+                                detail_status.caption(f"이미 수집된 {skip_count}건 건너뜁니다...")
+
                     def _on_detail_progress(current: int, total: int, name: str) -> None:
                         detail_status.caption(f"상세정보 수집 중: {current}/{total} — {name[:40]}")
 
@@ -277,16 +316,19 @@ def run_inventory_check(
     config: dict,
     brand_id: str,
 ) -> None:
-    from utils.stock_excel import get_stock_excel_path, load_skus_from_main_excel, save_stock_results
+    from utils.stock_excel import get_stock_excel_path, load_skus_from_main_excel, load_processed_skus, save_stock_results
 
     if brand_id == "lv":
         from utils.lv_stock_api import fetch_stores_with_stock_via_driver
         needs_browser = True
-        warmup_url = "https://kr.louisvuitton.com/kor-kr/homepage"
+        preflight_hint = (
+            "LV는 Akamai 우회를 위해 브라우저 쿠키(_abck)가 필요합니다.\n"
+            "브라우저 창에 CAPTCHA가 표시됐다면 해결 후 재시도하세요."
+        )
     elif brand_id == "dior":
         from utils.dior_stock_api import fetch_stores_with_stock_via_driver
         needs_browser = False
-        warmup_url = None
+        preflight_hint = "네트워크 연결과 Dior API 엔드포인트 상태를 확인하세요."
     else:
         st.error(f"재고 확인이 지원되지 않는 브랜드입니다: {brand_id}")
         return
@@ -302,9 +344,23 @@ def run_inventory_check(
         return
 
     stock_path = get_stock_excel_path(excel_path)
+    checkpoint_interval = int(config.get("scraping_settings", {}).get("detail_checkpoint_interval", 10))
+
+    # 이미 처리된 SKU는 건너뜀 (IP 밴·오류 후 재시작 시 이어서 진행)
+    processed_skus = load_processed_skus(stock_path)
+    if processed_skus:
+        original_count = len(tasks)
+        tasks = [t for t in tasks if t["reference"] not in processed_skus]
+        skipped = original_count - len(tasks)
+        if skipped:
+            st.info(f"이미 처리된 {skipped}건을 건너뜁니다. 남은 작업: {len(tasks)}건")
+
+    if not tasks:
+        st.success("모든 상품의 재고 정보가 이미 수집됐습니다.")
+        return
+
     total = len(tasks)
-    init_text = "브라우저 세션 초기화 중..." if needs_browser else "초기화 중..."
-    progress_bar = st.progress(0.0, text=init_text)
+    progress_bar = st.progress(0.0, text="초기화 중...")
     status = st.empty()
 
     driver = None
@@ -315,15 +371,48 @@ def run_inventory_check(
     try:
         if needs_browser:
             from selenium.webdriver.support.ui import WebDriverWait
-            from selenium.webdriver.support import expected_conditions as EC
             from selenium.webdriver.common.by import By
 
+            progress_bar.progress(0.0, text="브라우저 세션 초기화 중...")
             driver = build_driver(config)
-            driver.get(warmup_url)
-            WebDriverWait(driver, 20).until(EC.presence_of_element_located((By.TAG_NAME, "body")))
-            time.sleep(random.uniform(4, 6))
+            driver.set_script_timeout(30)
 
-        for i, item in enumerate(tasks):
+            # 홈이 아닌 실제 상품 페이지 방문 — Akamai _abck 쿠키가 상품 페이지 수준으로 세팅돼야 API 통과
+            warmup_url = tasks[0].get("url") or "https://kr.louisvuitton.com/kor-kr/homepage"
+            driver.get(warmup_url)
+            try:
+                WebDriverWait(driver, 20).until(
+                    lambda d: (
+                        d.find_elements(By.CSS_SELECTOR, "script#__NEXT_DATA__")
+                        or d.find_elements(By.CSS_SELECTOR, "p.lv-product__description, header")
+                    )
+                )
+            except Exception:
+                pass
+            time.sleep(random.uniform(6, 9))
+
+        # ── Pre-flight: 첫 SKU로 API 연결 확인 — 실패 시 즉시 중단 ───────────
+        first = tasks[0]
+        progress_bar.progress(0.0, text="API 연결 확인 중...")
+        status.caption(f"API 사전 확인: {first['reference']} (전체 {total}건)")
+
+        try:
+            stores = fetch_stores_with_stock_via_driver(driver, first["reference"])
+        except Exception as exc:
+            st.error(
+                f"**API 연결 실패 — 전체 {total}건 작업을 중단합니다.**\n\n"
+                f"오류:\n```\n{exc}\n```\n\n"
+                f"힌트: {preflight_hint}"
+            )
+            return
+
+        results.append({**first, "stores": stores})
+        success_count += 1
+        progress_bar.progress(1 / total, text=f"1/{total} 처리 중")
+
+        # ── 본 루프 (tasks[1:] — pre-flight에서 tasks[0] 처리 완료) ──────────
+        for i, item in enumerate(tasks[1:], start=1):
+            time.sleep(delay_sec)
             status.caption(f"{item['category']} — {item['reference']} ({i + 1}/{total})")
 
             try:
@@ -336,14 +425,11 @@ def run_inventory_check(
 
             progress_bar.progress((i + 1) / total, text=f"{i + 1}/{total} 처리 중")
 
-            if (i + 1) % 20 == 0:
+            if (i + 1) % checkpoint_interval == 0:
                 try:
                     save_stock_results(stock_path, results)
                 except PermissionError:
                     pass
-
-            if i + 1 < total:
-                time.sleep(delay_sec)
 
     finally:
         if driver:
@@ -356,11 +442,17 @@ def run_inventory_check(
         return
 
     progress_bar.progress(1.0, text="완료")
+    status.empty()
 
     if fail_count == 0:
         st.success(f"완료: {success_count}개 처리. 저장 위치: {stock_path}")
     else:
-        st.warning(f"완료: 성공 {success_count}개, 실패 {fail_count}개. 저장 위치: {stock_path}")
+        sample_errors = [r["error"] for r in results if r.get("error")][:3]
+        error_preview = "\n".join(f"• {e}" for e in sample_errors)
+        st.warning(
+            f"완료: 성공 {success_count}개, 실패 {fail_count}개. 저장 위치: {stock_path}\n\n"
+            f"오류 샘플 (최대 3건):\n{error_preview}"
+        )
 
 
 # ── UI ───────────────────────────────────────────────────────────────────────
@@ -461,7 +553,10 @@ def _inventory_mode_ui(brand_summaries: list) -> None:
     from utils.stock_excel import get_stock_excel_path
     stock_path = get_stock_excel_path(excel_path)
     st.caption(f"상품 파일: {excel_path}")
-    st.caption(f"재고 저장: {stock_path}{'  (기존 파일에 업데이트)' if stock_path.exists() else '  (신규 생성)'}")
+    if stock_path.exists():
+        st.caption(f"재고 저장: {stock_path}  (기존 파일에 업데이트)")
+    else:
+        st.caption(f"재고 저장: {stock_path}  (파일 없음 — 실행 시 자동 생성)")
 
     selected_sheets = st.multiselect(
         "확인할 카테고리 (시트)",

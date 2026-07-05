@@ -137,13 +137,9 @@ class DiorScraper(BaseScraper):
         if not code:
             return super().parse_detail(url)
         try:
-            # GraphQL API 한 번으로 상세 정보 + 재고 매장 모두 수집 (~1초)
             return fetch_product_detail(code)
-        except Exception as exc:
-            # API 실패 시 브라우저 폴백
-            result = super().parse_detail(url)
-            result.setdefault("store_inventory", f"[API_ERROR] {exc}")
-            return result
+        except Exception:
+            return super().parse_detail(url)
 
     def _extract_code_from_url(self, url: str) -> str:
         """

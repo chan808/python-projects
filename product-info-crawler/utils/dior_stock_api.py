@@ -28,7 +28,7 @@ _DETAIL_QUERY = (
     "query GetProductDetail($id: String!) "
     "{ product: getProduct(id: $id) "
     "{ subtitle description sizeAndFit characteristics "
-    "variations { sizeLabel title boutiqueStocks { status boutique { name } } } } }"
+    "variations { sizeLabel title } } }"
 )
 
 
@@ -72,8 +72,8 @@ def fetch_stores_with_stock_via_driver(driver, code: str) -> list[str]:
 
 def fetch_product_detail(code: str) -> dict:
     """
-    Dior GraphQL API 한 번으로 상품 상세 정보와 재고 매장을 모두 조회합니다.
-    반환: { description, sizes, material, colors, store_inventory }
+    Dior GraphQL API로 상품 상세 정보를 조회합니다.
+    반환: { description, sizes, material, colors }
     브라우저 방문 없이 ~1초 내에 완료됩니다.
     """
     data = _post("GetProductDetail", {"id": code}, _DETAIL_QUERY)
@@ -111,5 +111,4 @@ def fetch_product_detail(code: str) -> dict:
         "sizes": sizes,
         "material": material,
         "colors": product.get("subtitle") or "",
-        "store_inventory": ", ".join(_parse_stores_from_variations(variations)),
     }

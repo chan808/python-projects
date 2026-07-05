@@ -1,0 +1,201 @@
+from pathlib import Path
+from typing import Optional
+
+# ── 서울 시트 (고정 템플릿, 1행 절대 수정 안 함) ────────────────────────────
+SEOUL_SHEET_NAME = "서울"
+_SEQ_COL = 1       # A: 순번
+_SKU_COL = 2       # B: SKU
+_STATUS_COL = 3    # C: 재고 → 재고없음 / 오류 / 빈칸
+_STORE_START_COL = 4  # D~: 매장명 (템플릿 고정)
+
+# ── 재고 시트 (코드로 생성·관리, 서울 시트와 동일한 매장 목록) ──────────────
+REPORT_SHEET_NAME = "재고"
+_R_SKU_COL = 1        # A: 제품코드
+_R_NAME_COL = 2       # B: 상품명
+_R_CATEGORY_COL = 3   # C: 카테고리
+_R_STATUS_COL = 4     # D: 결과 → 재고없음 / 오류 / 빈칸
+_R_STORE_START_COL = 5  # E~: 매장명 (서울 시트와 동일 순서)
+
+
+# ── 공통 유틸 ────────────────────────────────────────────────────────────────
+
+def get_stock_excel_path(main_excel_path: Path) -> Path:
+    """브랜드.xlsx → 브랜드_stock.xlsx (같은 폴더)"""
+    return main_excel_path.parent / f"{main_excel_path.stem}_stock.xlsx"
+
+
+def load_skus_from_main_excel(
+    main_excel_path: Path,
+    sheet_names: Optional[list[str]] = None,
+) -> list[dict]:
+    """메인 엑셀에서 (reference, name, category, url) 목록을 읽어 반환."""
+    from openpyxl import load_workbook
+
+    wb = load_workbook(main_excel_path, read_only=True)
+    items: list[dict] = []
+    sheets = sheet_names if sheet_names is not None else wb.sheetnames
+
+    for sheet in sheets:
+        if sheet not in wb.sheetnames:
+            continue
+        for row in wb[sheet].iter_rows(min_row=2, values_only=True):
+            ref = str(row[2] or "").strip()
+            if ref:
+                items.append({
+                    "reference": ref,
+                    "name": str(row[1] or "").strip(),
+                    "category": str(row[5] or "").strip(),
+                    "url": str(row[9] or "").strip(),
+                })
+
+    wb.close()
+    return items
+
+
+def _read_store_cols(ws, start_col: int) -> dict[str, int]:
+    """1행에서 start_col 이후 열의 {매장명: 열번호} 반환."""
+    store_to_col: dict[str, int] = {}
+    for cell in ws[1]:
+        if cell.column >= start_col and cell.value:
+            store_to_col[str(cell.value).strip()] = cell.column
+    return store_to_col
+
+
+def _read_sku_index(ws, col: int) -> dict[str, int]:
+    """{sku: 행번호} 인덱스를 col 열 기준으로 읽어 반환."""
+    sku_to_row: dict[str, int] = {}
+    for (cell,) in ws.iter_rows(min_row=2, min_col=col, max_col=col):
+        if cell.value:
+            sku_to_row[str(cell.value).strip()] = cell.row
+    return sku_to_row
+
+
+def _match_api_stores_to_template(
+    api_stores: set[str],
+    store_to_col: dict[str, int],
+) -> set[str]:
+    """
+    API 반환 매장명(브랜드 접두사 포함 가능)을 템플릿 열 헤더에 매칭.
+    예) "루이 비통 갤러리아 여성" → "갤러리아 여성" (endswith 방식)
+    """
+    matched: set[str] = set()
+    for template_name in store_to_col:
+        for api_name in api_stores:
+            if api_name == template_name or api_name.endswith(template_name):
+                matched.add(template_name)
+                break
+    return matched
+
+
+# ── 재고 시트 초기화 ─────────────────────────────────────────────────────────
+
+def _get_or_create_report_sheet(wb, ordered_stores: list[str]):
+    """재고 시트를 가져오거나 생성. 헤더가 없으면 작성."""
+    if REPORT_SHEET_NAME in wb.sheetnames:
+        ws = wb[REPORT_SHEET_NAME]
+        if ws.cell(1, _R_SKU_COL).value != "제품코드":
+            _write_report_headers(ws, ordered_stores)
+        return ws
+
+    ws = wb.create_sheet(REPORT_SHEET_NAME)
+    _write_report_headers(ws, ordered_stores)
+    return ws
+
+
+def _write_report_headers(ws, ordered_stores: list[str]) -> None:
+    ws.cell(1, _R_SKU_COL).value = "제품코드"
+    ws.cell(1, _R_NAME_COL).value = "상품명"
+    ws.cell(1, _R_CATEGORY_COL).value = "카테고리"
+    ws.cell(1, _R_STATUS_COL).value = "결과"
+    for i, store_name in enumerate(ordered_stores):
+        ws.cell(1, _R_STORE_START_COL + i).value = store_name
+
+
+# ── 메인 저장 함수 ───────────────────────────────────────────────────────────
+
+def save_stock_results(stock_path: Path, results: list[dict]) -> None:
+    """
+    results 형식:
+        {"reference": str, "name": str, "category": str,
+         "stores": list[str], "error"?: str}
+
+    서울 시트 (고정 템플릿):
+        - 1행 절대 수정 안 함
+        - B열: SKU, C열: 재고없음/오류/빈칸, D~: O 표시
+
+    재고 시트 (코드 관리):
+        - 헤더 = 서울 시트 1행 매장 목록과 동일
+        - A열: 제품코드, B열: 상품명, C열: 카테고리, D열: 결과, E~: O 표시
+    """
+    from openpyxl import load_workbook
+
+    lock_path = stock_path.parent / f".~${stock_path.name}"
+    if lock_path.exists():
+        raise PermissionError(
+            f"엑셀 파일이 열려 있습니다. 닫은 후 다시 시도하세요: {stock_path.name}"
+        )
+
+    if not stock_path.exists():
+        raise FileNotFoundError(stock_path)
+
+    wb = load_workbook(stock_path)
+
+    if SEOUL_SHEET_NAME not in wb.sheetnames:
+        raise ValueError(SEOUL_SHEET_NAME)
+
+    # ── 서울 시트 준비 ────────────────────────────────────────────────────────
+    ws_seoul = wb[SEOUL_SHEET_NAME]
+    seoul_store_to_col = _read_store_cols(ws_seoul, _STORE_START_COL)
+    seoul_sku_to_row = _read_sku_index(ws_seoul, _SKU_COL)
+
+    # 서울 시트 열 순서 그대로 정렬된 매장 목록 (재고 시트 헤더에 사용)
+    ordered_stores = sorted(seoul_store_to_col.keys(), key=lambda k: seoul_store_to_col[k])
+
+    # ── 재고 시트 준비 ────────────────────────────────────────────────────────
+    ws_report = _get_or_create_report_sheet(wb, ordered_stores)
+    report_store_to_col = {
+        name: _R_STORE_START_COL + i for i, name in enumerate(ordered_stores)
+    }
+    report_sku_to_row = _read_sku_index(ws_report, _R_SKU_COL)
+
+    # ── 데이터 기록 ───────────────────────────────────────────────────────────
+    for item in results:
+        sku = item["reference"]
+        stores_with_stock: set[str] = set(item.get("stores") or [])
+        has_error = bool(item.get("error"))
+
+        matched = _match_api_stores_to_template(stores_with_stock, seoul_store_to_col)
+
+        # 서울 시트 기록 (1행 절대 건드리지 않음)
+        if sku not in seoul_sku_to_row:
+            row_num = ws_seoul.max_row + 1
+            ws_seoul.cell(row_num, _SEQ_COL).value = row_num - 1
+            ws_seoul.cell(row_num, _SKU_COL).value = sku
+            seoul_sku_to_row[sku] = row_num
+        r = seoul_sku_to_row[sku]
+        ws_seoul.cell(r, _STATUS_COL).value = (
+            "오류" if has_error else "재고없음" if not stores_with_stock else None
+        )
+        for name, col in seoul_store_to_col.items():
+            ws_seoul.cell(r, col).value = "O" if name in matched else None
+
+        # 재고 시트 기록
+        if sku not in report_sku_to_row:
+            row_num = ws_report.max_row + 1
+            ws_report.cell(row_num, _R_SKU_COL).value = sku
+            ws_report.cell(row_num, _R_NAME_COL).value = item.get("name", "")
+            ws_report.cell(row_num, _R_CATEGORY_COL).value = item.get("category", "")
+            report_sku_to_row[sku] = row_num
+        r = report_sku_to_row[sku]
+        ws_report.cell(r, _R_STATUS_COL).value = (
+            "오류" if has_error else "재고없음" if not stores_with_stock else None
+        )
+        for name, col in report_store_to_col.items():
+            ws_report.cell(r, col).value = "O" if name in matched else None
+
+    try:
+        wb.save(stock_path)
+    except PermissionError:
+        raise PermissionError(
+            f"엑셀 파일이 열려 있습니다. 닫은 후 다시 시도하세요: {stock_path.name}"
+        )

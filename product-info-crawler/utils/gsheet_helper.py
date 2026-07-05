@@ -3,7 +3,7 @@ import re
 import gspread
 
 
-SHEET_HEADERS = ["번호", "상품명", "레퍼런스", "색상", "소재", "카테고리", "가격", "사이즈", "설명", "재고매장", "링크"]
+SHEET_HEADERS = ["번호", "상품명", "레퍼런스", "색상", "소재", "카테고리", "가격", "사이즈", "설명", "링크"]
 WRITE_MODE_APPEND = "append"
 WRITE_MODE_OVERWRITE = "overwrite"
 SUPPORTED_WRITE_MODES = {WRITE_MODE_APPEND, WRITE_MODE_OVERWRITE}
@@ -82,7 +82,6 @@ def append_products_to_sheet(worksheet, products: list[dict], write_mode: str = 
             product["price"],
             product.get("sizes", ""),
             product.get("description", ""),
-            product.get("store_inventory", ""),
             product.get("url", ""),
         ]
         for product in products

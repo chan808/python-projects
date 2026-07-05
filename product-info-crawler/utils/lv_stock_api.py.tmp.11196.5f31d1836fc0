@@ -1,0 +1,84 @@
+import time
+
+import requests
+
+_ENDPOINT = "https://api.louisvuitton.com/eco-eu/search-merch-eapi/v1/kor-kr/stores/query"
+
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "ko-KR,ko;q=0.9",
+    "client_id": "607e3016889f431fb8020693311016c9",
+    "client_secret": "60bbcdcD722D411B88cBb72C8246a22F",
+    "Content-Type": "application/json",
+    "Origin": "https://kr.louisvuitton.com",
+}
+
+# 한국 전국 매장 검색 범위 좌표
+_GEO_PAYLOAD = {
+    "country": "KR",
+    "latitudeCenter": "38.6",
+    "longitudeCenter": "126.9",
+    "latitudeA": "37.7",
+    "longitudeA": "124.6",
+    "latitudeB": "33.2",
+    "longitudeB": "129.6",
+    "query": "kr",
+}
+
+_MAX_RETRY = 3
+_RETRY_DELAY_SEC = 5
+
+
+def _post_with_retry(payload: dict) -> dict:
+    for attempt in range(_MAX_RETRY):
+        try:
+            resp = requests.post(_ENDPOINT, headers=_HEADERS, json=payload, timeout=15)
+        except requests.RequestException as exc:
+            raise RuntimeError(f"요청 실패: {exc}") from exc
+
+        if resp.status_code == 200:
+            try:
+                return resp.json()
+            except ValueError as exc:
+                raise RuntimeError(f"JSON 파싱 실패: {exc}") from exc
+
+        if resp.status_code in (500, 504) and attempt < _MAX_RETRY - 1:
+            time.sleep(_RETRY_DELAY_SEC)
+            continue
+
+        raise RuntimeError(f"API 오류 (HTTP {resp.status_code}): {resp.text[:300]}")
+
+    raise RuntimeError("최대 재시도 횟수 초과")
+
+
+def _parse_available_stores(hits: list) -> list[str]:
+    stores = []
+    for hit in hits:
+        props = {p["name"]: p["value"] for p in hit.get("additionalProperty", [])}
+        if props.get("stockAvailability") == "true":
+            name = hit.get("name", "")
+            if name:
+                stores.append(name)
+    return stores
+
+
+def fetch_stores_with_stock_via_driver(driver, sku: str) -> list[str]:
+    """
+    LV 매장 재고 API를 직접 조회합니다. driver는 사용하지 않습니다.
+    반환: 재고 보유 매장명 리스트 (재고 없음 = 빈 리스트, API 오류 = RuntimeError)
+    """
+    payload = _GEO_PAYLOAD | {
+        "flagShip": False,
+        "clickAndCollect": False,
+        "skuId": sku,
+        "pageType": "productsheet",
+    }
+    data = _post_with_retry(payload)
+    hits = data.get("hits")
+    if hits is None:
+        raise RuntimeError(f"응답에 hits 키 없음. 실제 키: {list(data.keys())}")
+    return _parse_available_stores(hits)
