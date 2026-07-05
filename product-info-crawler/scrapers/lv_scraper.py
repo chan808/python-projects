@@ -54,23 +54,103 @@ class LvScraper(BaseScraper):
     # ── 상세 페이지 ────────────────────────────────────────────────────────────
 
     def _detail_wait_range(self) -> tuple[float, float]:
-        return (2.0, 4.0)
+        # __NUXT__는 SSR 초기 페이로드에 포함돼 로드 직후 사용 가능 → 짧은 settle만 필요
+        return (0.8, 1.5)
 
     def _wait_for_detail_content(self) -> None:
+        # 색상/소재/설명이 담긴 window.__NUXT__.data 출현을 대기 (DOM 렌더보다 빠르고 안정적)
         try:
-            WebDriverWait(self.driver, 10).until(
-                lambda d: (
-                    d.find_elements(By.CSS_SELECTOR, "p.lv-product__description")
-                    or d.find_elements(By.CSS_SELECTOR, "div.lv-product-detailed-features")
-                )
+            WebDriverWait(self.driver, 12).until(
+                lambda d: d.execute_script("return !!(window.__NUXT__ && window.__NUXT__.data)")
             )
         except Exception:
             pass
 
     def _parse_detail_from_next_data(self, html: str) -> dict:
-        # LV는 __NEXT_DATA__가 아닌 window.__NUXT__를 사용하므로 항상 빈 dict 반환
-        # 실제 파싱은 _fill_from_selectors에서 처리
-        return {}
+        # LV는 window.__NUXT__(SSR 페이로드)에 색상·소재·설명·치수·이미지가 모두 구조화돼 있음.
+        # 렌더된 DOM(접이식 아코디언)은 상품별로 features ul 유무가 달라 색상·소재가 누락되므로
+        # JSON을 1차 소스로 사용하고, 실패 시에만 base가 _fill_from_selectors(DOM)로 폴백한다.
+        try:
+            raw = self.driver.execute_script("return JSON.stringify(window.__NUXT__ || null)")
+        except Exception:
+            return {}
+        if not raw:
+            return {}
+        try:
+            nuxt = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return {}
+
+        expected_sku = (self.driver.current_url or "").rstrip("/").split("/")[-1]
+        product = self._find_lv_product(nuxt, expected_sku)
+        if not product:
+            return {}
+
+        result: dict = {}
+
+        desc = product.get("disambiguatingDescription")
+        if isinstance(desc, str) and desc.strip():
+            result["description"] = desc.strip()
+
+        color = product.get("color") or product.get("macroColor")
+        if isinstance(color, str) and color.strip():
+            result["colors"] = color.strip()
+
+        material = self._html_to_lines(product.get("detailedDescription", ""))
+        if material:
+            result["material"] = material
+
+        images = self._collect_asset_images(product.get("assets"))
+        if images:
+            result["image_urls"] = images
+
+        return result
+
+    @staticmethod
+    def _find_lv_product(nuxt, expected_sku: str) -> dict:
+        """__NUXT__ 트리에서 상품 상세 객체를 탐색. 추천상품 혼입 방지를 위해 sku 일치 우선."""
+        candidates: list[dict] = []
+
+        def walk(node, depth: int = 0) -> None:
+            if depth > 10:
+                return
+            if isinstance(node, dict):
+                if node.get("detailedDescription") is not None or node.get("disambiguatingDescription") is not None:
+                    candidates.append(node)
+                for value in node.values():
+                    walk(value, depth + 1)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value, depth + 1)
+
+        walk(nuxt)
+        if expected_sku:
+            for cand in candidates:
+                if str(cand.get("sku", "")).upper() == expected_sku.upper():
+                    return cand
+        return candidates[0] if candidates else {}
+
+    @staticmethod
+    def _html_to_lines(raw: str) -> str:
+        """detailedDescription HTML(<ul><li> 또는 <BR>- 두 포맷)을 줄바꿈 텍스트로 변환."""
+        if not raw or not isinstance(raw, str):
+            return ""
+        text = BeautifulSoup(re.sub(r"<[bB][rR]\s*/?>", "\n", raw), "html.parser").get_text("\n")
+        lines = [ln.strip(" -").strip() for ln in text.split("\n")]
+        return "\n".join(ln for ln in lines if ln)
+
+    @staticmethod
+    def _collect_asset_images(assets) -> str:
+        if not isinstance(assets, list):
+            return ""
+        urls = []
+        for asset in assets:
+            if not isinstance(asset, dict) or asset.get("isVideo") or asset.get("type") == "video":
+                continue
+            url = asset.get("url")
+            if isinstance(url, str) and url.startswith("http"):
+                urls.append(url)
+        return ", ".join(dict.fromkeys(urls[:10]))
 
     def _fill_from_selectors(self, html: str, result: dict) -> None:
         # 엑셀 '소재' 칸에 넣을 li 개수 (조절하려면 아래 숫자 변경)

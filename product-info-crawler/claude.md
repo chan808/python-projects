@@ -12,12 +12,15 @@
 
 ## 지원 브랜드
 
-| 브랜드 | 설정 파일 | 스크래퍼 | 상태 |
-|---|---|---|---|
-| Louis Vuitton | `config/lv.json` | `scrapers/lv_scraper.py` | 완성 (상세 수집 + 재고매장 포함) |
-| Dior | `config/dior.json` | `scrapers/dior_scraper.py` | 완성 (상세 수집 + 재고매장 포함) |
-| Bottega Veneta | `config/bottega.json` | `scrapers/bottega_scraper.py` | 검증 필요 |
-| Celine | `config/celine.json` | `scrapers/celine_scraper.py` | 검증 필요 |
+| 브랜드 | 설정 파일 | 스크래퍼 | 상세 데이터 소스 | 상태 |
+|---|---|---|---|---|
+| Louis Vuitton | `config/lv.json` | `scrapers/lv_scraper.py` | `window.__NUXT__` JSON | 완성 (상세 수집 + 재고매장) |
+| Dior | `config/dior.json` | `scrapers/dior_scraper.py` | GraphQL API (`api-fashion.dior.com`) | 완성 (상세 수집 + 재고매장) |
+| Gucci | `config/gucci.json` | `scrapers/gucci_scraper.py` | JSON-LD + DOM(`ul.product-details-list`) | 완성 (상세 수집, `?page=N` 페이지네이션) |
+| Celine | `config/celine.json` | `scrapers/celine_scraper.py` | DOM(`div.m-accordion__panel`) + JSON-LD 이미지 | 완성 (상세 수집) |
+| Bottega Veneta | `config/bottega.json` | `scrapers/bottega_scraper.py` | — | 검증 필요 |
+
+재고 확인(매장별)은 LV·Dior만 지원. Gucci·Celine은 상품 정보 수집 전용.
 
 ## 남은 작업 (LV)
 

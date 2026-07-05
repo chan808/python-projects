@@ -1,0 +1,56 @@
+{
+  "brand": {
+    "id": "gucci",
+    "display_name": "Gucci",
+    "scraper": "gucci"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "구찌 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 3.0,
+    "max_products_per_category": 1000,
+    "max_pages": 30,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '모두 수락')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "selectors": {
+    "product_card": "li[class*='grid_item_wrapper']",
+    "lazy_placeholder": "",
+    "name": "span.is-text-s-book",
+    "price": "span[class*='details__price']",
+    "link": "a[href*='-p-']"
+  },
+  "detail_selectors": {
+    "description": "div[class*='product-summary'] p, p.product-description",
+    "images": "img[src*='media.gucci.com']"
+  },
+  "categories": {
+    "Handbags(Woman)": "https://www.gucci.com/kr/ko/ca/women/handbags-c-women-handbags",
+    "Wallets(Woman)": "https://www.gucci.com/kr/ko/ca/women/wallet-leather-acc-for-women-c-women-small-leathergoods",
+    "Belts(Woman)": "https://www.gucci.com/kr/ko/ca/women/accessories-for-women/belts-for-women-c-women-accessories-belts",
+    "Shoes(Woman)": "https://www.gucci.com/kr/ko/ca/women/shoes-for-women-c-women-shoes",
+    "Bags(Man)": "https://www.gucci.com/kr/ko/ca/men/bags-for-men-c-men-bags",
+    "Wallets(Man)": "https://www.gucci.com/kr/ko/ca/men/wallet-leather-acc-for-men-c-men-small-leathergoods",
+    "Shoes(Man)": "https://www.gucci.com/kr/ko/ca/men/shoes-for-men-c-men-shoes"
+  }
+}

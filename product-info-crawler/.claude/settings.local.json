@@ -28,7 +28,9 @@
       "Bash(Select-Object FullName, LastWriteTime)",
       "Bash(Sort-Object LastWriteTime -Descending)",
       "PowerShell(Get-ChildItem \"C:\\\\Users\\\\freetime\\\\Desktop\\\\python-projects\\\\product-info-crawler\\\\tmp_debug\" -Recurse -Force | ForEach-Object { $_.FullName })",
-      "mcp__playwright__browser_close"
+      "mcp__playwright__browser_close",
+      "Bash(where python *)",
+      "Bash(./.venv/Scripts/python.exe \"C:/Users/freetime/AppData/Local/Temp/claude/C--Users-freetime-Desktop-python-projects-product-info-crawler/bc276381-e73f-4c07-821f-d2e8c8e28f03/scratchpad/probe_nuxt.py\")"
     ]
   }
 }

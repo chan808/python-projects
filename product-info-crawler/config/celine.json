@@ -10,13 +10,23 @@
   },
   "scraping_settings": {
     "headless": false,
-    "scroll_pause_time": 2
+    "scroll_pause_time": 2,
+    "initial_wait_sec": 15,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 2,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true
   },
   "selectors": {
     "product_card": "li.o-listing-grid__item, div.m-product-listing",
     "name": ".m-product-listing__meta-title",
     "price": "strong[data-description='value']",
-    "link": "a.m-product-listing__link, a.o-product-listing__link"
+    "link": "a.m-product-listing__meta, a.m-tile-slider__slide"
+  },
+  "detail_selectors": {
+    "description": "div.m-accordion__panel"
   },
   "categories": {
     "Belts(Woman)": "https://www.celine.com/ko-kr/celine-%EC%97%AC%EC%84%B1/%EC%95%A1%EC%84%B8%EC%84%9C%EB%A6%AC/%EB%B2%A8%ED%8A%B8/?nav=A009",
