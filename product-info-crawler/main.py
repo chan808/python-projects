@@ -502,12 +502,37 @@ def _scraping_mode_ui(brand_summaries: list) -> None:
         excel_path = get_excel_output_path(selected_brand.display_name)
         st.caption(f"엑셀 파일: {excel_path}")
 
+    # 세부 옵션: config를 직접 수정하지 않고 실행 시점에 오버라이드 (기본값 모두 켜짐).
+    # 이미지 다운로드는 상세조회에, 이미지 처리는 다운로드에 의존한다.
+    with st.expander("세부 옵션", expanded=False):
+        fetch_detail = st.checkbox(
+            "상세 정보 조회 (색상·소재·사이즈·설명·이미지)",
+            value=True,
+            help="상품 상세 페이지를 방문해 추가 정보를 수집합니다. 끄면 목록 정보만 저장합니다.",
+        )
+        download_images = st.checkbox(
+            "이미지 다운로드",
+            value=True,
+            disabled=not fetch_detail,
+            help="상세 조회에서 수집한 이미지를 로컬에 저장합니다.",
+        )
+        process_images = st.checkbox(
+            "이미지 처리 (배경 제거·리사이즈)",
+            value=True,
+            disabled=not (fetch_detail and download_images),
+            help="다운로드한 이미지를 AI로 재생성/처리합니다.",
+        )
+
     if not selected_categories:
         st.warning("최소 1개 이상의 카테고리를 선택해야 합니다.")
 
     if st.button("크롤링 시작", type="primary"):
         if not selected_categories:
             st.stop()
+        # 비활성(disabled) 체크박스는 기본값 True를 반환하므로 의존관계를 AND로 반영
+        config["scraping_settings"]["fetch_detail"] = fetch_detail
+        config["scraping_settings"]["download_images"] = fetch_detail and download_images
+        config["scraping_settings"]["process_images"] = fetch_detail and download_images and process_images
         st.info(f"{selected_brand.display_name} 수집을 시작합니다.")
         try:
             run_scraping(
