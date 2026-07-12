@@ -77,6 +77,7 @@ class AppConfig(BaseModel):
     fillway: SiteConfig
     pricing_path: Path
     brand_aliases: Dict[str, str] = Field(default_factory=dict)
+    category_map: Dict[str, Dict[str, str]] = Field(default_factory=dict)
     last_ui: Dict[str, Any] = Field(default_factory=dict)
     credentials: Dict[str, SiteCredentials] = Field(default_factory=dict)
 

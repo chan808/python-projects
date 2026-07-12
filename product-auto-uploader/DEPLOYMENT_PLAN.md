@@ -50,8 +50,8 @@
 1차는 아래 형태가 가장 현실적이다.
 
 - 압축 파일 배포
-- `setup.bat`
-- `run_gui.bat`
+- `설치.bat`
+- `실행.bat`
 - 짧은 사용법 문서
 
 2차는 필요 시 `PyInstaller`로 exe 패키징한다.

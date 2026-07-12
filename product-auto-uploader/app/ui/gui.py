@@ -21,6 +21,15 @@ SITE_LABELS: Dict[str, str] = {
     "fillway": "필웨이",
 }
 
+# 카테고리 수동 지정 (표준 키). 대분류-중분류를 그룹으로 묶어 소분류만 라디오로 표시.
+# 표준 키 = "{대분류}-{중분류}-{소분류}" → category_map.json 의 키와 일치.
+CATEGORY_GROUPS = [
+    ("여성-가방", ["숄더백/크로스백", "토트백", "클러치/미니백"]),
+    ("여성-지갑", ["반지갑"]),
+    ("남성-지갑", ["카드홀더"]),
+    ("여성-액세서리", ["반지"]),
+]
+
 
 class QueueLogHandler(logging.Handler):
     def __init__(self, log_queue: queue.Queue):
@@ -150,12 +159,28 @@ class ProductAutoUploaderApp:
             self.site_check_vars[site] = var
             ttk.Checkbutton(site_row, text=label, variable=var).pack(side="left", padx=(0, 16))
 
+        # 카테고리 (수동 지정) — 대분류-중분류 그룹별로 소분류 라디오 표시.
+        ttk.Label(frame, text="카테고리").grid(row=3, column=0, sticky="nw", pady=4)
+        cat_area = ttk.Frame(frame)
+        cat_area.grid(row=3, column=1, sticky="w", padx=(8, 0))
+        self.category_var = tk.StringVar(value="")
+        for g, (prefix, leaves) in enumerate(CATEGORY_GROUPS):
+            ttk.Label(cat_area, text=prefix.replace("-", " · "), foreground="#555", width=12, anchor="w").grid(
+                row=g, column=0, sticky="w", pady=1
+            )
+            leaf_row = ttk.Frame(cat_area)
+            leaf_row.grid(row=g, column=1, sticky="w")
+            for leaf in leaves:
+                ttk.Radiobutton(
+                    leaf_row, text=leaf, variable=self.category_var, value=f"{prefix}-{leaf}"
+                ).pack(side="left", padx=(0, 12))
+
         # 구분선
-        ttk.Separator(frame, orient="horizontal").grid(row=3, column=0, columnspan=3, sticky="we", pady=8)
+        ttk.Separator(frame, orient="horizontal").grid(row=4, column=0, columnspan=3, sticky="we", pady=8)
 
         # 현재 상품 내비게이션
         nav_frame = ttk.Frame(frame)
-        nav_frame.grid(row=4, column=0, columnspan=3, sticky="we")
+        nav_frame.grid(row=5, column=0, columnspan=3, sticky="we")
 
         self.prev_btn = ttk.Button(nav_frame, text="◀ 이전", width=8, command=self._on_prev)
         self.prev_btn.pack(side="left")
@@ -173,7 +198,7 @@ class ProductAutoUploaderApp:
 
         # 현재 상품 정보
         info_frame = ttk.LabelFrame(frame, text="현재 상품", padding=8)
-        info_frame.grid(row=5, column=0, columnspan=3, sticky="we", pady=(6, 0))
+        info_frame.grid(row=6, column=0, columnspan=3, sticky="we", pady=(6, 0))
         info_frame.grid_columnconfigure(1, weight=1)
         info_frame.grid_columnconfigure(3, weight=1)
 
@@ -193,11 +218,11 @@ class ProductAutoUploaderApp:
             ttk.Label(info_frame, textvariable=var, foreground="#111").grid(row=r, column=c + 1, sticky="w")
 
         # 구분선
-        ttk.Separator(frame, orient="horizontal").grid(row=6, column=0, columnspan=3, sticky="we", pady=8)
+        ttk.Separator(frame, orient="horizontal").grid(row=7, column=0, columnspan=3, sticky="we", pady=8)
 
         # 업로드 모드 + 실행 버튼
         ctrl_frame = ttk.Frame(frame)
-        ctrl_frame.grid(row=7, column=0, columnspan=3, sticky="we")
+        ctrl_frame.grid(row=8, column=0, columnspan=3, sticky="we")
 
         ttk.Label(ctrl_frame, text="업로드 모드:").pack(side="left")
         self.auto_mode_var = tk.BooleanVar(value=False)
@@ -265,6 +290,7 @@ class ProductAutoUploaderApp:
         sites_selected = ui.get("sites_selected", {})
         for site, var in self.site_check_vars.items():
             var.set(sites_selected.get(site, True))
+        self.category_var.set(ui.get("category_key", ""))
 
         if excel_path and Path(excel_path).exists():
             self._load_excel(excel_path)
@@ -280,6 +306,7 @@ class ProductAutoUploaderApp:
         settings.setdefault("ui", {})
         settings["ui"]["excel_path"] = self.excel_path_var.get().strip()
         settings["ui"]["sites_selected"] = {s: v.get() for s, v in self.site_check_vars.items()}
+        settings["ui"]["category_key"] = self.category_var.get()
         return settings
 
     def _save_settings(self) -> None:
@@ -298,8 +325,9 @@ class ProductAutoUploaderApp:
     def _save_last_row(self, index: int) -> None:
         settings = load_user_settings()
         excel_path = self.excel_path_var.get().strip()
-        settings.setdefault("ui", {})
-        settings["ui"]["last_row"] = {excel_path: index}
+        ui = settings.setdefault("ui", {})
+        last_row_map = ui.setdefault("last_row", {})
+        last_row_map[excel_path] = index
         save_user_settings(settings)
         self.user_settings = settings
 
@@ -427,7 +455,9 @@ class ProductAutoUploaderApp:
 
         product = self.products[index]
         service = UploadService(self.config, self.logger)
-        results = service.run_batch([product], selected_sites, submit_mode)
+        results = service.run_batch(
+            [product], selected_sites, submit_mode, category_key=self.category_var.get() or None
+        )
 
         success = all(r.success for r in results)
         if success and submit_mode == "submit":

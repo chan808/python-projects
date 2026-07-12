@@ -1,0 +1,8 @@
+{
+  "여성-가방-숄더백/크로스백": { "mustit": "Women>가방>크로스백", "fillway": "가방", "trenbe": "14" },
+  "여성-가방-토트백": { "mustit": "Women>가방>토트백", "fillway": "가방", "trenbe": "13" },
+  "여성-가방-클러치/미니백": { "mustit": "Women>가방>클러치/파우치", "fillway": "가방", "trenbe": "15" },
+  "여성-지갑-반지갑": { "mustit": "Women>액세서리>지갑>반지갑", "fillway": "지갑", "trenbe": "21" },
+  "남성-지갑-카드홀더": { "mustit": "Men>액세서리>지갑>카드지갑", "fillway": "지갑", "trenbe": "60" },
+  "여성-액세서리-반지": { "mustit": "Women>액세서리>주얼리>반지", "fillway": "쥬얼리", "trenbe": "29" }
+}

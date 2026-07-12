@@ -1,13 +1,40 @@
 @echo off
-title 쇼핑몰 크롤러 - 실행하기
-
+setlocal
 cd /d "%~dp0"
+title Product Info Crawler
 
-echo 가상환경 활성화 중...
-call .venv\Scripts\activate.bat
+REM uv install location on PATH (findable right after a fresh install)
+set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 
-echo 프로그램을 실행합니다. 브라우저가 자동으로 열립니다.
-streamlit run main.py
+where uv >nul 2>&1
+if errorlevel 1 (
+    echo [setup] Installing uv package manager...
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex"
+    set "PATH=%USERPROFILE%\.local\bin;%PATH%"
+    where uv >nul 2>&1
+    if errorlevel 1 (
+        echo [ERROR] uv install failed. Check your internet connection and retry.
+        pause
+        exit /b 1
+    )
+)
 
-echo 프로그램이 종료되었습니다.
+echo [update] Fetching latest version...
+pushd "%~dp0.."
+git pull origin main
+popd
+
+echo [setup] Syncing packages... first run may take a few minutes.
+uv sync
+if errorlevel 1 (
+    echo [ERROR] uv sync failed.
+    pause
+    exit /b 1
+)
+
+echo Launching. A browser window will open automatically.
+uv run streamlit run main.py
+
+echo Program exited.
 pause
+endlocal

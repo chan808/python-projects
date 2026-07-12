@@ -1,13 +1,13 @@
 ﻿from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
-from typing import Optional, Sequence
 
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
 
 from app.models import ProductInput, UploadResult
 from app.services.image_service import ProductImages
-from app.uploaders.base import PlaywrightUploader
+from app.uploaders.base import PlaywrightUploader, UploadFieldError
 
 _ADD01_URL = "https://mustit.co.kr/product/add01"
 _DEFAULT_BRAND_KR_MAP = {
@@ -16,8 +16,11 @@ _DEFAULT_BRAND_KR_MAP = {
     "dior": "디올",
 }
 _ORIGIN_TEXT = "프랑스, 이탈리아, 스페인 등"
-_ORIGIN_TEXT = "프랑스, 이탈리아, 스페인 등"
 _CONDITION_TEXT = "새 상품"
+
+# 카테고리 캐스케이드: 성별 탭 → 대분류 → 중분류 → 소분류 순서로 컬럼이 채워진다.
+_CATEGORY_TABS = {"Women": "#flag_Women", "Men": "#flag_Men", "Kids": "#flag_Kids", "Life": "#flag_Life"}
+_CATEGORY_COLUMNS = ["#category_choice", "#third_select", "#four_select", "#five_select"]
 _ACCESSORY_ETC_TEXT = "선물포장 쇼핑백 및 백화점풀셋"
 _CONSULT_PHONE = "01025087086"
 
@@ -47,7 +50,7 @@ class MustitUploader(PlaywrightUploader):
 
                 self._dismiss_consent_modal(page)
                 brand_kr = self._resolve_brand_display_name(product.brand_name)
-                self._fill_brand_only(page, brand_kr)
+                self._select_brand(page, product.brand_name)
                 self._select_category(page, product.category)
                 self._fill_fields(page, product, brand_kr)
 
@@ -166,39 +169,70 @@ class MustitUploader(PlaywrightUploader):
         key = brand_name.strip().lower()
         return merged.get(key, merged.get(key.replace(" ", ""), brand_name))
 
-    def _fill_brand_only(self, page: Page, brand_name_kr: str) -> None:
-        if not brand_name_kr or not brand_name_kr.strip():
-            self.logger.info("브랜드 값이 비어 있어 브랜드 입력을 건너뜀")
-            return
-        self._fill_first(page, ["input#brand_search_input"], brand_name_kr, "브랜드")
+    def _select_brand(self, page: Page, brand_name: str) -> None:
+        # 브랜드는 검색창 입력이 아니라 목록(<p id="brand_list_...">)에서 실제 클릭해야 선택된다.
+        # 목록 텍스트는 영문이므로 엑셀 영문 브랜드명으로 대소문자 무시 매칭한다.
+        brand = (brand_name or "").strip()
+        if not brand:
+            raise UploadFieldError("[mustit] 브랜드명이 비어 있습니다.")
+
+        brand_id = page.evaluate(
+            """(b) => {
+                const items = [...document.querySelectorAll("[id^='brand_list_']")];
+                const m = items.find(e => (e.textContent || '').trim().toLowerCase() === b.toLowerCase());
+                return m ? m.id : null;
+            }""",
+            brand,
+        )
+        if not brand_id:
+            raise UploadFieldError(f"[mustit] 브랜드 목록에서 '{brand}' 를 찾지 못했습니다.")
+        page.locator(f"#{brand_id}").click()
+        self.logger.info("브랜드 선택: %s (#%s)", brand, brand_id)
 
     def _select_category(self, page: Page, category: str) -> None:
-        try:
-            page.locator("#flag_Women").click()
-            page.wait_for_timeout(300)
-            page.locator("#category_search_input").fill(category)
-            page.locator("#category_search_input").press("Enter")
+        # category 는 category_map 적용 시 "Women>가방>토트백" 형태의 캐스케이드 경로다.
+        # 머스트잇 카테고리는 검색이 아니라 성별탭→대분류→중분류→(소분류) 를 단계별로
+        # 실제 클릭해야 선택된다. 매핑이 없으면 엑셀 원본값(경로 아님)이라 건너뛴다.
+        segments = [s.strip() for s in (category or "").split(">") if s.strip()]
+        if len(segments) < 2:
+            self.logger.info("mustit 카테고리 경로 없음(값=%r), 건너뜀", category)
+            return
+
+        gender, levels = segments[0], segments[1:]
+        tab_sel = _CATEGORY_TABS.get(gender)
+        if tab_sel:
+            page.locator(tab_sel).click()
+            page.wait_for_timeout(400)
+
+        for depth, label in enumerate(levels):
+            column = _CATEGORY_COLUMNS[min(depth, len(_CATEGORY_COLUMNS) - 1)]
+            # 각 단계는 AJAX 로 다음 컬럼을 채우므로 click 의 auto-wait 로 항목 등장을 기다린다.
+            item = page.locator(f"{column} p", has_text=re.compile(rf"^\s*{re.escape(label)}\s*$")).first
+            try:
+                item.click(timeout=8000)
+            except PlaywrightTimeoutError:
+                raise UploadFieldError(f"[mustit] 카테고리 '{label}' 항목을 찾지 못함 (경로: {category})")
             page.wait_for_timeout(500)
-            first_result = page.locator("#category_choice p[onclick]").first
-            first_result.click(timeout=3000)
-            self.logger.info("카테고리 선택: %s", category)
-        except (PlaywrightTimeoutError, Exception) as exc:
-            self.logger.warning("카테고리 선택 실패 (%s): %s", category, exc)
+
+        selected = page.locator("#category_search_input").input_value().strip()
+        if not selected:
+            raise UploadFieldError(f"[mustit] 카테고리 선택 실패 (경로: {category})")
+        self.logger.info("카테고리 선택: %s", selected)
 
     def _fill_fields(self, page: Page, product: ProductInput, brand_kr: str) -> None:
         composed_name = self._compose_product_name(product, brand_kr)
         self.logger.info("조합 상품명: %s", composed_name)
 
-        self._fill_first(page, ["input[name='product_name']"], composed_name, "상품명")
-        self._fill_first(page, ["input[name='serialNo']"], product.product_code, "상품번호")
-        self._fill_first(page, ["input[name='normal_price']"], str(product.price), "판매가격")
+        self._fill_first(page, ["input[name='product_name']"], composed_name, "상품명", required=True)
+        self._fill_first(page, ["input[name='serialNo']"], product.product_code, "상품번호", required=True)
+        self._fill_first(page, ["input[name='normal_price']"], str(product.price), "판매가격", required=True)
         self._fill_first(page, ["input[name='stock[]']"], "1", "재고 수량")
-        self._click_first(page, ["#pkg_brand_shopping_bag"], "포장: 브랜드 쇼핑백")
-        self._click_first(page, ["#comp_dust_bag"], "구성품: 더스트백")
-        self._click_first(page, ["#comp_guarantee_card"], "구성품: 개런티카드")
-        self._click_first(page, ["#comp_authentic_tag"], "구성품: 정품택")
+        self._set_checked_first(page, ["#pkg_brand_shopping_bag"], "포장: 브랜드 쇼핑백")
+        self._set_checked_first(page, ["#comp_dust_bag"], "구성품: 더스트백")
+        self._set_checked_first(page, ["#comp_guarantee_card"], "구성품: 개런티카드")
+        self._set_checked_first(page, ["#comp_authentic_tag"], "구성품: 정품택")
         self._fill_first(page, ["input[name='wonsanji_text']"], _ORIGIN_TEXT, "원산지")
-        self._click_first(page, ["#substitution"], "판매형태: 구매대행")
+        self._set_checked_first(page, ["#substitution"], "판매형태: 구매대행")
         self._fill_description(page, self._build_description_text(product))
 
     def _compose_product_name(self, product: ProductInput, brand_kr: str) -> str:
@@ -230,44 +264,39 @@ class MustitUploader(PlaywrightUploader):
         if not product_images.files:
             self.logger.info("업로드할 이미지 없음, 건너뜀")
             return
-        try:
-            file_input = page.locator("input[type='file']")
-            file_input.set_input_files([str(p) for p in product_images.files])
-            page.locator("input#uploadfiles").click()
-            page.wait_for_timeout(2000)
-            self.logger.info("이미지 %d개 업로드 요청", len(product_images.files))
-        except Exception as exc:
-            self.logger.warning("이미지 업로드 실패: %s", exc)
+        file_input = page.locator("input[type='file']")
+        file_input.set_input_files([str(p) for p in product_images.files])
+        page.locator("input#uploadfiles").click()
+        page.wait_for_timeout(2000)
+        self.logger.info("이미지 %d개 업로드 요청", len(product_images.files))
 
     def _fill_description(self, page: Page, text: str) -> None:
-        self._fill_first(page, ["textarea#ir1", "textarea[name='ir1']"], text, "상품상세")
-
-    def _fill_first(self, page: Page, selectors: Sequence[str], value: Optional[str], label: str) -> None:
-        if value is None or not str(value).strip():
-            self.logger.info("%s 값이 없어 입력 건너뜀", label)
+        if not text:
             return
 
-        for sel in selectors:
-            loc = page.locator(sel).first
-            if loc.count() == 0:
-                continue
-            try:
-                loc.fill(str(value))
-                self.logger.info("%s 입력: %s", label, value)
-                return
-            except Exception:
-                continue
-        self.logger.warning("%s 입력 셀렉터를 찾지 못함", label)
+        # 상품상세는 네이버 SmartEditor 2 (iframe). 숨겨진 textarea#ir1 에 직접 값을 넣어도
+        # 제출 시 에디터가 iframe 내용으로 덮어써서 유실된다. 에디터 API 로 설정 후 동기화한다.
+        try:
+            page.wait_for_function(
+                "() => typeof oEditors !== 'undefined' && oEditors.getById && oEditors.getById['ir1']",
+                timeout=5000,
+            )
+        except Exception:
+            pass
 
-    def _click_first(self, page: Page, selectors: Sequence[str], label: str) -> None:
-        for sel in selectors:
-            loc = page.locator(sel).first
-            if loc.count() == 0:
-                continue
-            try:
-                loc.click()
-                self.logger.info("%s 클릭", label)
-                return
-            except Exception:
-                continue
-        self.logger.warning("%s 클릭 셀렉터를 찾지 못함", label)
+        ok = page.evaluate(
+            """(t) => {
+                if (typeof oEditors === 'undefined' || !oEditors.getById || !oEditors.getById['ir1']) return false;
+                const ed = oEditors.getById['ir1'];
+                ed.exec('SET_IR', [t]);
+                ed.exec('UPDATE_CONTENTS_FIELD', []);
+                return true;
+            }""",
+            text,
+        )
+        if ok:
+            self.logger.info("상품상세 입력 완료 (SmartEditor)")
+            return
+
+        # 폴백: 에디터 미초기화 시 textarea 직접 세팅
+        self._fill_first(page, ["textarea#ir1", "textarea[name='ir1']"], text, "상품상세")

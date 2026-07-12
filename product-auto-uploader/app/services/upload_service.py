@@ -35,6 +35,7 @@ class UploadService:
         sites: List[str],
         submit_mode: str,
         on_progress: Optional[Callable[[int, int, str, str], None]] = None,
+        category_key: Optional[str] = None,
     ) -> List[UploadResult]:
         uploaders = {site: UPLOADER_CLASSES[site](self.config, self.logger) for site in sites}
         results: List[UploadResult] = []
@@ -51,7 +52,11 @@ class UploadService:
 
             def _run_site(site: str, prod=product, imgs=product_images) -> UploadResult:
                 site_price = self.pricing_service.calculate(site, prod.price)
-                product_for_site = prod.model_copy(update={"price": site_price, "original_price": prod.price})
+                updates = {"price": site_price, "original_price": prod.price}
+                site_category = self.config.category_map.get(category_key or "", {}).get(site)
+                if site_category:
+                    updates["category"] = site_category
+                product_for_site = prod.model_copy(update=updates)
                 return uploaders[site].run(product_for_site, imgs)
 
             with ThreadPoolExecutor(max_workers=len(sites)) as executor:

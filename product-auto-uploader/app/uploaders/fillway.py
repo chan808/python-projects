@@ -1,7 +1,6 @@
 ﻿from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Optional, Sequence
 
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
 
@@ -189,7 +188,7 @@ class FilwayUploader(PlaywrightUploader):
         return merged.get(key, merged.get(key.replace(" ", ""), brand_name))
 
     def _select_brand(self, page: Page, brand_name: str) -> None:
-        self._fill_first(page, ["#brandAutoCompleteKeyword", "input[name='brand']", "input[name='brand_name']"], brand_name, "브랜드")
+        self._fill_first(page, ["#brandAutoCompleteKeyword", "input[name='brand']", "input[name='brand_name']"], brand_name, "브랜드", required=True)
 
     def _select_category(self, page: Page, category: str) -> None:
         cat_id = self._resolve_category_id(category)
@@ -219,10 +218,10 @@ class FilwayUploader(PlaywrightUploader):
 
         market_price = self._calc_market_price(product.price)
 
-        self._fill_first(page, ["input#proprietaryName", "input[name='product_name']"], composed_name, "상품명")
-        self._fill_first(page, ["input#sellingPrice", "input[name='price']"], str(product.price), "가격")
+        self._fill_first(page, ["input#proprietaryName", "input[name='product_name']"], composed_name, "상품명", required=True)
+        self._fill_first(page, ["input#sellingPrice", "input[name='price']"], str(product.price), "가격", required=True)
         self._fill_first(page, ["#gBuyPrice", "input[name='g_buy_price']"], str(market_price), "시중가(정상가)")
-        self._fill_first(page, ["input[name='model_name']", "input[name='serialNo']"], product.product_code, "상품번호")
+        self._fill_first(page, ["input[name='model_name']", "input[name='serialNo']"], product.product_code, "상품번호", required=True)
         self._fill_first(page, ["#stock_total_amount", "input[name='stock_total_amount']"], "10", "재고수량")
 
         self._set_checked_first(
@@ -286,15 +285,35 @@ class FilwayUploader(PlaywrightUploader):
         return " ".join(p.strip() for p in parts if p and p.strip())
 
     def _fill_description(self, page: Page, description: str) -> None:
-        locator = page.locator("textarea#g_intro")
+        if not description:
+            return
+
+        # 설명란은 네이버 SmartEditor 2 (iframe). 숨겨진 textarea#g_intro 에 직접 값을 넣어도
+        # 제출 시 에디터가 iframe 내용으로 덮어써서 유실된다. 에디터 API 로 내용을 설정한 뒤
+        # textarea 로 동기화(UPDATE_CONTENTS_FIELD)해야 실제로 저장된다.
         try:
-            locator.wait_for(state="attached", timeout=3000)
-            if locator.first.is_visible():
-                locator.fill(description)
-                return
+            page.wait_for_function(
+                "() => typeof oEditors !== 'undefined' && oEditors.getById && oEditors.getById['g_intro']",
+                timeout=5000,
+            )
         except Exception:
             pass
 
+        ok = page.evaluate(
+            """(text) => {
+                if (typeof oEditors === 'undefined' || !oEditors.getById || !oEditors.getById['g_intro']) return false;
+                const ed = oEditors.getById['g_intro'];
+                ed.exec('SET_IR', [text]);
+                ed.exec('UPDATE_CONTENTS_FIELD', []);
+                return true;
+            }""",
+            description,
+        )
+        if ok:
+            self.logger.info("상품상세 입력 완료 (SmartEditor)")
+            return
+
+        # 폴백: 에디터 미초기화 시 textarea 직접 세팅
         page.evaluate(
             """(value) => {
                 const el = document.querySelector("textarea#g_intro");
@@ -306,55 +325,16 @@ class FilwayUploader(PlaywrightUploader):
             }""",
             description,
         )
+        self.logger.warning("상품상세: SmartEditor 미초기화, textarea 폴백 사용")
 
     def _upload_images(self, page: Page, product_images: ProductImages) -> None:
         if not product_images.files:
             self.logger.info("업로드할 이미지 없음, 건너뜀")
             return
-        try:
-            file_input = page.locator("input.photoFile").first
-            file_input.set_input_files([str(p) for p in product_images.files])
-            page.wait_for_timeout(2000)
-            self.logger.info("이미지 %d개 업로드 요청", len(product_images.files))
-        except Exception as exc:
-            self.logger.warning("이미지 업로드 실패: %s", exc)
-
-    def _fill_first(self, page: Page, selectors: Sequence[str], value: Optional[str], label: str) -> None:
-        if value is None or not str(value).strip():
-            self.logger.info("%s 값이 없어 입력 건너뜀", label)
-            return
-        for sel in selectors:
-            loc = page.locator(sel).first
-            if loc.count() == 0:
-                continue
-            try:
-                loc.fill(str(value))
-                self.logger.info("%s 입력: %s", label, value)
-                return
-            except Exception:
-                continue
-        self.logger.warning("%s 입력 셀렉터를 찾지 못함", label)
-
-    def _click_first(self, page: Page, selectors: Sequence[str], label: str) -> None:
-        for sel in selectors:
-            loc = page.locator(sel).first
-            if loc.count() == 0:
-                continue
-            try:
-                input_type = ""
-                try:
-                    input_type = (loc.get_attribute("type") or "").lower()
-                except Exception:
-                    input_type = ""
-                if input_type in {"radio", "checkbox"}:
-                    loc.check()
-                else:
-                    loc.click()
-                self.logger.info("%s 클릭", label)
-                return
-            except Exception:
-                continue
-        self.logger.warning("%s 클릭 셀렉터를 찾지 못함", label)
+        file_input = page.locator("input.photoFile").first
+        file_input.set_input_files([str(p) for p in product_images.files])
+        page.wait_for_timeout(2000)
+        self.logger.info("이미지 %d개 업로드 요청", len(product_images.files))
 
     def _dispatch_input_change(self, page: Page, selector: str, value: str) -> None:
         try:
@@ -372,30 +352,3 @@ class FilwayUploader(PlaywrightUploader):
         except Exception:
             pass
 
-    def _set_checked_first(self, page: Page, selectors: Sequence[str], label: str) -> None:
-        for sel in selectors:
-            loc = page.locator(sel).first
-            if loc.count() == 0:
-                continue
-            try:
-                loc.check(force=True)
-                self.logger.info("%s 체크", label)
-                return
-            except Exception:
-                try:
-                    target_id = loc.get_attribute("id")
-                    if target_id:
-                        label_loc = page.locator(f"label[for='{target_id}']").first
-                        if label_loc.count() > 0:
-                            label_loc.click()
-                            self.logger.info("%s 라벨 클릭", label)
-                            return
-                except Exception:
-                    pass
-                try:
-                    loc.click(force=True)
-                    self.logger.info("%s 강제 클릭", label)
-                    return
-                except Exception:
-                    continue
-        self.logger.warning("%s 체크/클릭 셀렉터를 찾지 못함", label)

@@ -25,7 +25,7 @@ pip install -r requirements.txt
 python -m playwright install chromium
 ```
 
-또는 배포용으로는 `setup.bat`을 실행하면 된다.
+또는 배포용으로는 `설치.bat`을 실행하면 된다.
 
 ## 사용자 준비
 
@@ -44,7 +44,7 @@ python -m playwright install chromium
 python -m app.main
 ```
 
-또는 `run_gui.bat`을 실행한다.
+또는 `실행.bat`을 실행한다.
 
 고급 사용자는 CLI도 사용할 수 있다.
 

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import List, Optional
 
 import openpyxl
 
 from app.models import ProductInput
+
+logger = logging.getLogger(__name__)
 
 COLUMN_MAP = {
     "상품명": "product_name",
@@ -29,13 +32,25 @@ def load_products_from_excel(excel_path: Path) -> List[ProductInput]:
     ws = wb.active
     headers = [cell.value for cell in next(ws.iter_rows(min_row=1, max_row=1))]
 
-    products = []
-    for row_values in ws.iter_rows(min_row=2, values_only=True):
-        product = _row_to_product(dict(zip(headers, row_values)), brand_name)
+    products: List[ProductInput] = []
+    skipped: List[tuple] = []
+    for row_num, row_values in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+        row = dict(zip(headers, row_values))
+        try:
+            product = _row_to_product(row, brand_name)
+        except Exception as exc:
+            skipped.append((row_num, str(exc)))
+            continue
         if product is not None:
             products.append(product)
 
     wb.close()
+
+    if skipped:
+        logger.warning("엑셀 %d개 행이 유효성 검증 실패로 제외됨:", len(skipped))
+        for row_num, reason in skipped:
+            logger.warning("  행 %d: %s", row_num, reason)
+    logger.info("엑셀 로드 완료: 상품 %d건 / 제외 %d건", len(products), len(skipped))
     return products
 
 
@@ -49,7 +64,4 @@ def _row_to_product(row: dict, brand_name: str) -> Optional[ProductInput]:
     if not kwargs.get("product_code") and not kwargs.get("product_name"):
         return None
 
-    try:
-        return ProductInput(**kwargs)
-    except Exception:
-        return None
+    return ProductInput(**kwargs)

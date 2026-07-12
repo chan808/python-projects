@@ -1,0 +1,17 @@
+[project]
+name = "product-auto-uploader"
+version = "0.1.0"
+description = "Excel-driven multi-site product uploader (mustit/trenbe/fillway)"
+requires-python = ">=3.9"
+dependencies = [
+    "playwright>=1.53,<2",
+    "pydantic>=2.11,<3",
+    "openpyxl>=3.1,<4",
+    # greenlet dropped cp39 Windows wheels at 3.2.5; cap so Python 3.9 installs
+    # without a C compiler (playwright requires greenlet>=3.1.1,<4).
+    "greenlet>=3.1.1,<3.2.5",
+]
+
+[tool.uv]
+# Flat app layout, not an installable package: only manage the environment.
+package = false

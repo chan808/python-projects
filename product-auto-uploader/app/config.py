@@ -34,6 +34,7 @@ DEFAULT_SELECTORS_PATHS = {
 }
 
 DEFAULT_PRICING_PATH = "./pricing.json"
+DEFAULT_CATEGORY_MAP_PATH = "./category_map.json"
 
 
 def load_config() -> AppConfig:
@@ -105,6 +106,7 @@ def load_config() -> AppConfig:
             str(k).lower(): str(v)
             for k, v in user_settings.get("brand_aliases", {}).items()
         },
+        category_map=_load_category_map(),
         last_ui=user_settings.get("ui", {}),
         credentials=credentials,
     )
@@ -134,6 +136,13 @@ def save_user_settings(user_settings: Dict[str, Any]) -> Path:
     normalized = _deep_merge(_build_default_user_settings(), user_settings)
     config_path.write_text(json.dumps(normalized, ensure_ascii=False, indent=2), encoding="utf-8")
     return config_path
+
+
+def _load_category_map() -> Dict[str, Any]:
+    path = _resolve_path(DEFAULT_CATEGORY_MAP_PATH, base_dir=PROJECT_ROOT)
+    if not path.exists():
+        return {}
+    return _read_json(path)
 
 
 def load_credentials() -> Dict[str, Any]:

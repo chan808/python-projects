@@ -10,7 +10,8 @@ from app.uploaders.base import PlaywrightUploader
 
 import logging
 
-_LIST_URL = "https://partner.trenbe.com/v2/product/add"
+_LIST_URL = "https://partner.trenbe.com/v2/product"
+_FORM_URL = "http://partner.trenbe.com/product/add"
 _LOGIN_URL = "https://partner.trenbe.com/login"
 
 
@@ -22,44 +23,40 @@ class TrenbeUploader(PlaywrightUploader):
 
         with sync_playwright() as playwright:
             context = self._launch_context(playwright)
-            form_page = None
+            page = None
             screenshot_path = None
             try:
                 context.set_default_navigation_timeout(self.config.browser.navigation_timeout_ms)
                 context.set_default_timeout(self.config.browser.action_timeout_ms)
 
-                list_page = context.pages[0] if context.pages else context.new_page()
-                list_page.on("dialog", lambda d: d.dismiss())
+                page = context.pages[0] if context.pages else context.new_page()
+                page.on("dialog", lambda d: d.dismiss())
 
-                list_page.goto(_LIST_URL, wait_until="domcontentloaded")
-                self._ensure_logged_in(list_page, context)
-                list_page.wait_for_timeout(1000)
+                page.goto(_LIST_URL, wait_until="domcontentloaded")
+                self._ensure_logged_in(page, context)
 
-                # "신규 상품 생성" 클릭 → 새 탭 오픈
-                with context.expect_page() as new_page_info:
-                    list_page.locator("button:has-text('신규 상품 생성')").click()
-                form_page = new_page_info.value
-                form_page.wait_for_load_state("domcontentloaded")
-                form_page.wait_for_timeout(1500)
-                form_page.on("dialog", lambda d: d.dismiss())
+                # "신규 상품 생성"이 여는 레거시 등록 폼으로 바로 이동
+                page.goto(_FORM_URL, wait_until="domcontentloaded")
+                page.wait_for_selector("input[name='name']", timeout=10000)
 
-                self._fill_product_name(form_page, product)
-                self._fill_english_name(form_page)
-                self._fill_brand(form_page, product)
-                self._select_category(form_page, product)
-                self._select_new_product(form_page)
-                self._fill_prices(form_page, product)
-                self._fill_description(form_page, product)
+                self._fill_product_name(page, product)
+                self._fill_english_name(page, product)
+                self._fill_brand(page, product)
+                self._select_category(page, product)
+                self._select_new_product(page)
+                self._fill_prices(page, product)
+                self._fill_description(page, product)
+                self._upload_images(page, product_images)
 
                 if product.submit_mode == "submit":
-                    form_page.locator("button:has-text('저장')").click()
-                    form_page.wait_for_timeout(2000)
+                    page.locator("button#btnSave").click()
+                    page.wait_for_timeout(2000)
                     message = "업로드 완료"
                 else:
                     self.logger.info("작성 완료. 브라우저에서 확인 후 닫아주세요.")
                     while True:
                         try:
-                            form_page.wait_for_timeout(1000)
+                            page.wait_for_timeout(1000)
                         except Exception:
                             break
                     message = "미리보기 완료"
@@ -75,7 +72,7 @@ class TrenbeUploader(PlaywrightUploader):
                 )
             except Exception as exc:
                 self.logger.exception("%s uploader failed: %s", self.SITE, exc)
-                target = form_page or (context.pages[0] if context.pages else None)
+                target = page or (context.pages[0] if context.pages else None)
                 if target is not None:
                     screenshot_path = self._capture_screenshot(target, product.product_code)
                 return UploadResult(
@@ -153,15 +150,40 @@ class TrenbeUploader(PlaywrightUploader):
         composed = self._compose_product_name(product)
         self._fill_input(page, 'input[name="name"]', composed, "상품명")
 
-    def _fill_english_name(self, page: Page) -> None:
-        self._fill_input(page, 'input[name="shortDesc"]', "english", "영문상품명")
+    def _fill_english_name(self, page: Page, product: ProductInput) -> None:
+        english = " ".join(p for p in [product.brand_name.strip(), product.product_name.strip()] if p)
+        self._fill_input(page, 'input[name="shortDesc"]', english, "영문상품명")
 
     def _fill_brand(self, page: Page, product: ProductInput) -> None:
         self._fill_input(page, 'input[name="brandNameView"]', product.brand_name.strip(), "브랜드")
 
     def _select_category(self, page: Page, product: ProductInput) -> None:
-        # 카테고리 구현 예정
-        pass
+        # product.category 는 category_map 적용 시 트렌비 categoryId(숫자 문자열).
+        # 매핑이 없으면 엑셀 원본값(비숫자)이 들어와 선택을 건너뛴다.
+        cat = (product.category or "").strip()
+        if not cat.isdigit():
+            self.logger.info("트렌비 카테고리 ID 없음(값=%r), 선택 건너뜀", cat)
+            return
+        try:
+            page.locator("select[name='categoryId']").first.select_option(value=cat)
+            self.logger.info("카테고리 선택: categoryId=%s", cat)
+        except Exception as exc:
+            self.logger.warning("카테고리 선택 실패 (id=%s): %s", cat, exc)
+
+    def _upload_images(self, page: Page, product_images: ProductImages) -> None:
+        files = product_images.files
+        if not files:
+            self.logger.info("업로드할 이미지 없음, 건너뜀")
+            return
+        add_btn = page.locator("#tbImage input[type='button'][value='+']").first
+        for _ in range(len(files) - 1):
+            add_btn.click()
+            page.wait_for_timeout(200)
+        inputs = page.locator("#tbImage input[type='file'][name='imageProduct']")
+        for i, path in enumerate(files):
+            inputs.nth(i).set_input_files(str(path))
+        page.wait_for_timeout(1000)
+        self.logger.info("이미지 %d개 업로드 요청", len(files))
 
     def _select_new_product(self, page: Page) -> None:
         try:

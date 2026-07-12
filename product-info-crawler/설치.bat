@@ -1,26 +1,27 @@
 @echo off
-title 쇼핑몰 크롤러 - 설치하기
-
-REM 현재 폴더 기준
+setlocal
 cd /d "%~dp0"
+title Product Info Crawler - Setup
+set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 
-echo [1] Python 가상환경 생성 중...
-python -m venv .venv
+where uv >nul 2>&1
 if errorlevel 1 (
-    echo Python 이 설치되어 있는지 먼저 확인해주세요.
+    echo [1/2] Installing uv package manager...
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex"
+    set "PATH=%USERPROFILE%\.local\bin;%PATH%"
+)
+
+echo [2/2] Installing packages... may take a few minutes.
+uv sync
+if errorlevel 1 (
+    echo [ERROR] uv sync failed. Check your internet connection.
     pause
     exit /b 1
 )
 
-echo [2] 가상환경 활성화...
-call .venv\Scripts\activate.bat
-
-echo [3] 필요한 라이브러리 설치 중... (몇 분 걸릴 수 있습니다)
-pip install --upgrade pip
-pip install -r requirements.txt
-
-echo ----------------------------------------
-echo 설치가 완료되었습니다.
-echo 이제 "실행하기.bat" 를 더블클릭해서 프로그램을 실행하세요.
-echo ----------------------------------------
+echo.
+echo Setup complete. Run the Korean-named launcher .bat to start,
+echo or the desktop-shortcut .bat to create a desktop icon.
+echo.
 pause
+endlocal

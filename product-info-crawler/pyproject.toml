@@ -1,0 +1,24 @@
+[project]
+name = "product-info-crawler"
+version = "0.1.0"
+description = "Brand product crawler with Streamlit UI (LV/Dior/Gucci/Celine)"
+requires-python = ">=3.9,<3.13"
+dependencies = [
+    "selenium>=4.11,<5",
+    "webdriver-manager",
+    "undetected-chromedriver",
+    "beautifulsoup4>=4.12,<5",
+    "gspread>=6.0,<7",
+    "google-auth>=2.0,<3",
+    "streamlit>=1.40,<2",
+    "openpyxl>=3.1,<4",
+    "Pillow>=10.0.0",
+    "rembg>=2.0.50",
+    # pin a py39-compatible numba (rembg->pymatting->numba) to avoid old 0.53.1 source build
+    "numba>=0.59,<0.60",
+    "onnxruntime>=1.16.0,<1.20",
+]
+
+[tool.uv]
+# Flat app layout, not an installable package: only manage the environment.
+package = false

@@ -1,5 +1,0 @@
-streamlit
-pillow
-opencv-python
-numpy
-requests

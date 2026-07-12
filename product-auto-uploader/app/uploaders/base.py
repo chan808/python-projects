@@ -5,12 +5,16 @@ import logging
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
 
 from app.models import AppConfig, FieldSelectorConfig, ProductInput, SiteConfig, SiteSelectors, UploadResult
 from app.services.image_service import ProductImages
+
+
+class UploadFieldError(RuntimeError):
+    """Raised when a required form field cannot be filled or clicked."""
 
 
 class BaseUploader(ABC):
@@ -213,3 +217,82 @@ class PlaywrightUploader(BaseUploader):
         if not cleaned or "TODO" in cleaned.upper():
             raise ValueError(f"[{self.SITE}] 필수 셀렉터가 설정되지 않았습니다: {cleaned!r}")
         return cleaned
+
+    # ── 공통 폼 조작 헬퍼 ────────────────────────────────────────────────────────
+    # required=True 인 항목이 실패하면 UploadFieldError 를 던져 업로드를 실패 처리한다.
+
+    def _fill_first(self, page: Page, selectors: Sequence[str], value: Optional[str], label: str, required: bool = False) -> None:
+        if value is None or not str(value).strip():
+            if required:
+                raise UploadFieldError(f"[{self.SITE}] 필수 항목 '{label}' 값이 비어 있습니다.")
+            self.logger.info("%s 값이 없어 입력 건너뜀", label)
+            return
+
+        for sel in selectors:
+            loc = page.locator(sel).first
+            if loc.count() == 0:
+                continue
+            try:
+                loc.fill(str(value))
+                self.logger.info("%s 입력: %s", label, value)
+                return
+            except Exception:
+                continue
+
+        if required:
+            raise UploadFieldError(f"[{self.SITE}] 필수 항목 '{label}' 입력 셀렉터를 찾지 못했습니다: {list(selectors)}")
+        self.logger.warning("%s 입력 셀렉터를 찾지 못함", label)
+
+    def _click_first(self, page: Page, selectors: Sequence[str], label: str, required: bool = False) -> None:
+        for sel in selectors:
+            loc = page.locator(sel).first
+            if loc.count() == 0:
+                continue
+            try:
+                input_type = (loc.get_attribute("type") or "").lower()
+            except Exception:
+                input_type = ""
+            try:
+                if input_type in {"radio", "checkbox"}:
+                    loc.check()
+                else:
+                    loc.click()
+                self.logger.info("%s 클릭", label)
+                return
+            except Exception:
+                continue
+
+        if required:
+            raise UploadFieldError(f"[{self.SITE}] 필수 항목 '{label}' 클릭 셀렉터를 찾지 못했습니다: {list(selectors)}")
+        self.logger.warning("%s 클릭 셀렉터를 찾지 못함", label)
+
+    def _set_checked_first(self, page: Page, selectors: Sequence[str], label: str, required: bool = False) -> None:
+        for sel in selectors:
+            loc = page.locator(sel).first
+            if loc.count() == 0:
+                continue
+            try:
+                loc.check(force=True)
+                self.logger.info("%s 체크", label)
+                return
+            except Exception:
+                try:
+                    target_id = loc.get_attribute("id")
+                    if target_id:
+                        label_loc = page.locator(f"label[for='{target_id}']").first
+                        if label_loc.count() > 0:
+                            label_loc.click()
+                            self.logger.info("%s 라벨 클릭", label)
+                            return
+                except Exception:
+                    pass
+                try:
+                    loc.click(force=True)
+                    self.logger.info("%s 강제 클릭", label)
+                    return
+                except Exception:
+                    continue
+
+        if required:
+            raise UploadFieldError(f"[{self.SITE}] 필수 항목 '{label}' 체크 셀렉터를 찾지 못했습니다: {list(selectors)}")
+        self.logger.warning("%s 체크/클릭 셀렉터를 찾지 못함", label)
