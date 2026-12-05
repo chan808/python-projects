@@ -1,0 +1,52 @@
+{
+  "brand": {
+    "id": "cartier",
+    "display_name": "Cartier",
+    "scraper": "cartier"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "까르띠에 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 2.0,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 20,
+    "max_scroll_seconds": 180,
+    "max_placeholder_retries": 2,
+    "initial_wait_sec": 30,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "selectors": {
+    "product_card": ".product-tile",
+    "name": ".product-tile__name",
+    "price": ".price__sales .value",
+    "link": ".product-tile__anchor"
+  },
+  "reference": {
+    "source": "attr",
+    "attrs": ["data-pid"]
+  },
+  "_categories_help": "?start=0&sz=400 은 SFCC 페이지 크기 파라미터. 붙이면 전량이 서버 HTML에 실려 스크롤/더보기 없이 한 번에 잡힌다 (링 338개 확인).",
+  "categories": {
+    "Ring": "https://www.cartier.com/ko-kr/%EC%A3%BC%EC%96%BC%EB%A6%AC/%EB%A7%81/?start=0&sz=400",
+    "Bracelet": "https://www.cartier.com/ko-kr/%EC%A3%BC%EC%96%BC%EB%A6%AC/%EB%B8%8C%EB%A0%88%EC%9D%B4%EC%8A%AC%EB%A6%BF/?start=0&sz=400"
+  }
+}

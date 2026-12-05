@@ -1,0 +1,57 @@
+{
+  "brand": {
+    "id": "miumiu",
+    "display_name": "Miu Miu",
+    "scraper": "miumiu"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "미우미우 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 3.0,
+    "max_products_per_category": 1000,
+    "max_pages": 30,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '모두 수락')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "selectors": {
+    "product_card": "article.card",
+    "name": "h3.card__title",
+    "price": "p.card__price",
+    "link": "a[href*='/p/']"
+  },
+  "reference": {
+    "source": "regex",
+    "target": "url",
+    "pattern": "/p/[^/]+/([^/?#]+)$"
+  },
+  "detail_selectors": {
+    "description": ".drawer--product-details [class*='gap-4'] > p[class*='whitespace-pre-wrap']",
+    "colors": "div:has(> .color-picker__wrapper) p.relative > span",
+    "material": ".drawer--product-details .accordion__content [class*='gap-6'] > div:first-child p",
+    "sizes": ".drawer--product-details [class*='gap-4'] > div.text-subtitle-big > div, .size-picker-drawer__list-item"
+  },
+  "categories": {
+    "Bag(Woman)": "https://www.miumiu.com/kr/ko/bags/c/10268KR",
+    "Sneakers(Woman)": "https://www.miumiu.com/kr/ko/shoes/sneakers/c/10211KR"
+  }
+}

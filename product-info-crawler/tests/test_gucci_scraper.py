@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from scrapers.gucci_scraper import GucciScraper
 
@@ -8,6 +9,54 @@ _SELECTORS = {
     "price": "span[class*='details__price']",
     "link": "a[href*='-p-']",
 }
+
+
+def _listing_html(reference: str) -> str:
+    return f"""
+    <ul>
+      <li class="ProductGrid_grid_item_wrapper__8Dm5t">
+        <a href="/kr/ko/pr/product-p-{reference}">
+          <span class="is-text-s-book">상품 {reference}</span>
+          <span class="product_details__price">₩2,700,000</span>
+        </a>
+      </li>
+    </ul>
+    """
+
+
+class _ImmediateWait:
+    def __init__(self, driver, _timeout):
+        self.driver = driver
+
+    def until(self, predicate):
+        result = predicate(self.driver)
+        if not result:
+            raise TimeoutError("listing cards did not appear")
+        return result
+
+
+class _PagingDriver:
+    def __init__(self, outcomes: dict[str, list[bool]], html_by_url: dict[str, str]):
+        self.outcomes = {url: list(values) for url, values in outcomes.items()}
+        self.html_by_url = html_by_url
+        self.calls: list[str] = []
+        self.page_source = ""
+        self._loaded = False
+
+    def get(self, url: str) -> None:
+        self.calls.append(url)
+        values = self.outcomes.get(url, [])
+        self._loaded = values.pop(0) if values else False
+        self.page_source = (
+            self.html_by_url.get(url, "")
+            if self._loaded
+            else "<html><body>temporary render failure</body></html>"
+        )
+
+    def find_elements(self, _by, selector: str):
+        if self._loaded and selector == _SELECTORS["product_card"]:
+            return [object()]
+        return []
 
 
 class GucciScraperTest(unittest.TestCase):
@@ -67,6 +116,65 @@ class GucciScraperTest(unittest.TestCase):
     def test_page_url(self) -> None:
         self.assertEqual(GucciScraper._page_url("https://x/ca/a-c-b", 2), "https://x/ca/a-c-b?page=2")
         self.assertEqual(GucciScraper._page_url("https://x/ca/a?q=1", 3), "https://x/ca/a?q=1&page=3")
+
+    def test_parse_category_retries_one_transient_page_timeout(self) -> None:
+        base_url = "https://www.gucci.com/kr/ko/ca/test"
+        page_one = GucciScraper._page_url(base_url, 1)
+        page_two = GucciScraper._page_url(base_url, 2)
+        driver = _PagingDriver(
+            {page_one: [True], page_two: [False, True]},
+            {
+                page_one: _listing_html("A0034BFAGGX9651"),
+                page_two: _listing_html("B0034BFAGGX9652"),
+            },
+        )
+        scraper = GucciScraper(
+            driver,
+            {
+                "scraping_settings": {
+                    "max_pages": 2,
+                    "max_products_per_category": 2,
+                    "scroll_pause_time": 0,
+                    "initial_wait_sec": 1,
+                },
+                "selectors": _SELECTORS,
+            },
+        )
+
+        with patch("scrapers.gucci_scraper.WebDriverWait", _ImmediateWait):
+            products = scraper.parse_category("Bag", base_url)
+
+        self.assertEqual(len(products), 2)
+        self.assertEqual(driver.calls.count(page_two), 2)
+        self.assertEqual(scraper.last_scroll_note, "")
+
+    def test_parse_category_marks_partial_after_repeated_later_page_timeout(self) -> None:
+        base_url = "https://www.gucci.com/kr/ko/ca/test"
+        page_one = GucciScraper._page_url(base_url, 1)
+        page_two = GucciScraper._page_url(base_url, 2)
+        driver = _PagingDriver(
+            {page_one: [True], page_two: [False, False]},
+            {page_one: _listing_html("A0034BFAGGX9651")},
+        )
+        scraper = GucciScraper(
+            driver,
+            {
+                "scraping_settings": {
+                    "max_pages": 2,
+                    "scroll_pause_time": 0,
+                    "initial_wait_sec": 1,
+                },
+                "selectors": _SELECTORS,
+            },
+        )
+
+        with patch("scrapers.gucci_scraper.WebDriverWait", _ImmediateWait):
+            products = scraper.parse_category("Bag", base_url)
+
+        self.assertEqual(len(products), 1)
+        self.assertEqual(driver.calls.count(page_two), 2)
+        self.assertIn("2페이지", scraper.last_scroll_note)
+        self.assertIn("2회", scraper.last_scroll_note)
 
 
 if __name__ == "__main__":

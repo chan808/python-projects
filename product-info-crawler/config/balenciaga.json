@@ -1,0 +1,55 @@
+{
+  "brand": {
+    "id": "balenciaga",
+    "display_name": "Balenciaga",
+    "scraper": "balenciaga"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "발렌시아가 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 2,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 40,
+    "max_scroll_seconds": 420,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "selectors": {
+    "product_card": "ul.l-productgrid__inner > li.l-productgrid__item article.c-product",
+    "name": ".c-product__name",
+    "price": "p.c-price__value--current",
+    "link": "a.c-product__focus",
+    "colors": "a.c-swatches__item span.u-sronly"
+  },
+  "reference": {
+    "source": "attr",
+    "attrs": ["data-pid"]
+  },
+  "detail_selectors": {
+    "material": "ul.c-product__detailinfo li",
+    "sizes": ".c-product__sizeselector button.c-product__sizeitem"
+  },
+  "categories": {
+    "Bag(Woman)": "https://www.balenciaga.com/ko-kr/%EC%97%AC%EC%84%B1/%EC%97%AC%EC%84%B1-%EA%B0%80%EB%B0%A9/%ED%95%B8%EB%93%9C%EB%B0%B1",
+    "Shoes(Woman)": "https://www.balenciaga.com/ko-kr/%EC%97%AC%EC%84%B1/%EC%97%AC%EC%84%B1-%EC%8A%88%EC%A6%88/%EC%8A%A4%EB%8B%88%EC%BB%A4%EC%A6%88"
+  }
+}

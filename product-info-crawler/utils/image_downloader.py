@@ -1,16 +1,52 @@
 import base64
+import hashlib
 from pathlib import Path
+import re
 from urllib.parse import urlparse
 
 import requests
 
+from utils.excel_helper import get_desktop_path
+
 
 IMAGE_OUTPUT_FOLDER_NAME = "Brand_Product_Images"
+_WINDOWS_RESERVED_NAMES = {
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    *(f"COM{number}" for number in range(1, 10)),
+    *(f"LPT{number}" for number in range(1, 10)),
+}
+
+
+def _safe_path_component(value: object, *, fallback: str) -> str:
+    raw = str(value or "").strip()
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", raw).strip(" .")
+    if cleaned.split(".", 1)[0].upper() in _WINDOWS_RESERVED_NAMES:
+        cleaned = f"_{cleaned}"
+    if not cleaned:
+        cleaned = fallback
+
+    changed = cleaned != raw or len(cleaned) > 80
+    if changed:
+        digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+        suffix = f"-{digest}"
+        cleaned = f"{cleaned[: 80 - len(suffix)].rstrip(' .')}{suffix}"
+    return cleaned
 
 
 def get_image_output_dir(brand_id: str, reference: str, desktop_dir: Path = None) -> Path:
-    desktop = desktop_dir or (Path.home() / "Desktop")
-    return desktop / IMAGE_OUTPUT_FOLDER_NAME / brand_id / reference
+    desktop = desktop_dir or get_desktop_path()
+    output_root = (desktop / IMAGE_OUTPUT_FOLDER_NAME).resolve()
+    destination = (
+        output_root
+        / _safe_path_component(brand_id, fallback="brand")
+        / _safe_path_component(reference, fallback="product")
+    ).resolve()
+    if output_root != destination and output_root not in destination.parents:
+        raise ValueError("이미지 출력 경로가 허용된 폴더를 벗어났습니다.")
+    return destination
 
 
 def _download_via_browser(driver, url: str, dest_file: Path) -> bool:
@@ -79,8 +115,8 @@ def download_product_images(
 
     local_paths: list[str] = []
     for i, url in enumerate(urls, start=1):
-        ext = Path(url.split("?")[0]).suffix or ".jpg"
-        if not ext.startswith(".") or len(ext) > 5:
+        ext = Path(url.split("?")[0]).suffix.lower() or ".jpg"
+        if not re.fullmatch(r"\.(?:jpe?g|png|webp|gif|avif)", ext):
             ext = ".jpg"
         dest_file = dest_dir / f"{i:02d}{ext}"
 

@@ -1,0 +1,51 @@
+{
+  "brand": {
+    "id": "ysl",
+    "display_name": "Saint Laurent",
+    "scraper": "ysl"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "생 로랑 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 2,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 40,
+    "max_scroll_seconds": 420,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "selectors": {
+    "product_card": "li[id^='grid-item-']",
+    "name": "h2[data-qa^='plp-product-title-']",
+    "price": "span[data-qa^='plp-product-price-']",
+    "link": "a[href*='/pr/']"
+  },
+  "reference": {
+    "source": "regex",
+    "target": "card",
+    "pattern": "grid-item-([A-Z0-9]+)"
+  },
+  "categories": {
+    "Bag(Woman)": "https://www.ysl.com/ko-kr/ca/%EC%97%AC%EC%84%B1/%ED%95%B8%EB%93%9C%EB%B0%B1",
+    "Bag(Man)": "https://www.ysl.com/ko-kr/ca/%EB%82%A8%EC%84%B1/%EB%B0%B1"
+  }
+}

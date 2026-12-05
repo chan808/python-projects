@@ -14,6 +14,12 @@ __pycache__/
 # 로컬 실행 로그
 *.log
 
+# 크롤링 실행 상태 / 진단 산출물
+.crawler_state/
+.playwright-mcp/
+tmp_debug/
+*.tmp.*
+
 # 크롬 드라이버 자동 설치 파일 (webdriver-manager)
 drivers/
 selenium_driver/
@@ -29,6 +35,7 @@ service_account.json
 # 환경 변수 파일
 .env
 .env.*
+.streamlit/secrets.toml
 
 # OS 파일
 .DS_Store

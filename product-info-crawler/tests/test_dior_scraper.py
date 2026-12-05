@@ -84,6 +84,40 @@ class DiorScraperTest(unittest.TestCase):
         self.assertEqual(scraper._detect_block_reason("<html><body>Access Denied</body></html>"), "general_access_denied")
         self.assertIsNone(scraper._detect_block_reason("<html><body>normal page</body></html>"))
 
+    def test_next_data_hit_without_name_is_skipped(self) -> None:
+        scraper = DiorScraper(None, {"scraping_settings": {}, "selectors": {}})
+        html = """
+        <script id="__NEXT_DATA__" type="application/json">
+        {"props":{"pageProps":{"queriesProductsDictionnary":{
+          "bags":{"hits":[{"code":"REF-1","productLink":{"uri":"/p/1"}}]}
+        }}}}
+        </script>
+        """
+
+        self.assertEqual(scraper._extract_products_from_next_data(html, "Bags"), [])
+
+    def test_selector_card_without_name_is_skipped(self) -> None:
+        scraper = DiorScraper(
+            None,
+            {
+                "scraping_settings": {},
+                "selectors": {
+                    "product_card": ".card",
+                    "name": ".name",
+                    "price": ".price",
+                    "link": "a",
+                },
+            },
+        )
+
+        products = scraper._extract_products_from_selectors(
+            '<article class="card"><a href="/p/1"></a></article>',
+            "Bags",
+            "https://www.dior.com",
+        )
+
+        self.assertEqual(products, [])
+
 
 if __name__ == "__main__":
     unittest.main()

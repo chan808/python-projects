@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from scrapers.celine_scraper import CelineScraper
 
@@ -50,6 +51,33 @@ class CelineScraperTest(unittest.TestCase):
         self.assertNotIn("여성", encoded)
         self.assertTrue(encoded.startswith("https://www.celine.com/ko-kr/%"))
         self.assertTrue(encoded.endswith("-L105T3N45.03MI.html"))
+
+    def test_listing_card_without_name_is_skipped(self) -> None:
+        class Driver:
+            page_source = '<article class="card"><a href="/product"></a></article>'
+
+            def get(self, url):
+                return None
+
+        scraper = CelineScraper(
+            Driver(),
+            {
+                "scraping_settings": {},
+                "selectors": {
+                    "product_card": ".card",
+                    "name": ".missing-name",
+                    "price": ".price",
+                    "link": "a",
+                },
+            },
+        )
+        scraper._dismiss_known_popups = lambda settings: None
+        scraper._scroll_for_lazy_content = lambda settings: None
+        with patch("scrapers.celine_scraper.WebDriverWait") as wait:
+            wait.return_value.until.return_value = True
+            products = scraper.parse_category("Bags", "https://www.celine.com/bags")
+
+        self.assertEqual(products, [])
 
 
 if __name__ == "__main__":

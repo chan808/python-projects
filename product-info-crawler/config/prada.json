@@ -1,0 +1,57 @@
+{
+  "brand": {
+    "id": "prada",
+    "display_name": "Prada",
+    "scraper": "prada"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "프라다 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 3.0,
+    "max_products_per_category": 1000,
+    "max_pages": 30,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '모두 수락')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "selectors": {
+    "product_card": "article.product-card",
+    "name": "h3.product-card__name",
+    "price": "p.product-card__price--new",
+    "link": "a.product-card__link"
+  },
+  "reference": {
+    "source": "regex",
+    "target": "url",
+    "pattern": "/p/[^/]+/([^/?#]+)$"
+  },
+  "detail_selectors": {
+    "description": "div[data-element='product-details'] p[class*='whitespace-pre-wrap']",
+    "colors": "div[data-element='colorpicker'] p:nth-of-type(2)",
+    "material": "div[data-element='materials-and-care'] > p:nth-of-type(1)",
+    "sizes": "div[data-element='product-details'] div.grid ul li, .size-picker-drawer__list-item"
+  },
+  "categories": {
+    "Bag(Woman)": "https://www.prada.com/kr/ko/womens/bags/c/10062KR",
+    "Sneakers(Woman)": "https://www.prada.com/kr/ko/womens/shoes/sneakers/c/10078KR"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "brand": {
+    "id": "burberry",
+    "display_name": "Burberry",
+    "scraper": "burberry"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "버버리 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 1.5,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 400,
+    "max_placeholder_retries": 4,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "#accept-recommended-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Allow All')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "selectors": {
+    "product_card": "li[data-test='product-card-v2']",
+    "name": "h2.product-card-v2-title",
+    "price": "span.product-card-v2-price__current",
+    "link": "a.product-card-v2-anchor"
+  },
+  "reference": {
+    "source": "regex",
+    "target": "url",
+    "pattern": "-p(\\d+)(?:\\?|$)"
+  },
+  "detail_selectors": {
+    "description": "li[data-test='productdetails'] .product-details-accordion__description",
+    "material": "li[data-test='fabricandcare'] .product-details-accordion__description",
+    "sizes": "li[data-test='sizeandfit'] .product-details-accordion__description"
+  },
+  "categories": {
+    "Bag(Woman)": "https://kr.burberry.com/l/womens-bags/",
+    "Wallet(Woman)": "https://kr.burberry.com/l/womens-accessories/wallets/",
+    "Belt(Woman)": "https://kr.burberry.com/l/womens-accessories/belts/",
+    "Shoes(Woman)": "https://kr.burberry.com/l/womens-shoes/",
+    "Scarf(Woman)": "https://kr.burberry.com/l/womens-accessories/scarves/",
+    "Jewelry(Woman)": "https://kr.burberry.com/l/womens-accessories/jewellery/",
+    "Bag(Man)": "https://kr.burberry.com/l/mens-bags/",
+    "Wallet(Man)": "https://kr.burberry.com/l/mens-accessories/wallets-card-cases/",
+    "Belt(Man)": "https://kr.burberry.com/l/mens-accessories/belts/",
+    "Shoes(Man)": "https://kr.burberry.com/l/mens-shoes/",
+    "Scarf(Man)": "https://kr.burberry.com/l/mens-accessories/scarves/",
+    "Jewelry(Man)": "https://kr.burberry.com/l/mens-accessories/jewellery/"
+  }
+}

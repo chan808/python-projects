@@ -1,0 +1,57 @@
+{
+  "brand": {
+    "id": "berluti",
+    "display_name": "Berluti",
+    "scraper": "berluti"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "벨루티 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 2,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 40,
+    "max_scroll_seconds": 420,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "_price_note": "`.sales`를 쓰는 이유: `.value`는 content='1900000.00'을 갖는데 parse_price가 int()로 바로 변환해 ValueError가 난다.",
+  "selectors": {
+    "product_card": ".product-grid .product-tile-container",
+    "name": ".tile-name",
+    "price": ".sales",
+    "link": ".tile-name",
+    "colors": ".swatch-link.active"
+  },
+  "reference": {
+    "source": "attr",
+    "attrs": ["data-pid"]
+  },
+  "_detail_note": "colors는 일부러 비워둔다. PDP JSON-LD가 다른 색상 변형을 먼저 내놓기 때문에 목록의 `.swatch-link.active` 값을 유지해야 한다.",
+  "detail_selectors": {
+    "description": ".tab-panel-content",
+    "material": ".js-product-short-description",
+    "sizes": ".select-size option:not(:first-child)"
+  },
+  "categories": {
+    "Shoes(Man)": "https://www.berluti.com/ko-kr/syujeu/"
+  }
+}

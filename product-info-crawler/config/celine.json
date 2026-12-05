@@ -11,6 +11,8 @@
   "scraping_settings": {
     "headless": false,
     "scroll_pause_time": 2,
+    "max_scroll_loops": 40,
+    "max_scroll_seconds": 420,
     "initial_wait_sec": 15,
     "inter_category_delay_sec": 5,
     "fetch_detail": true,

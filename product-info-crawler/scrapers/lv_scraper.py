@@ -7,23 +7,52 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
+from selenium.common.exceptions import TimeoutException
 
 from utils.helper import parse_price
+from utils.lv_catalog import category_id, product_reference
+from crawler_core.run_types import SiteAccessDenied
 
 from .base_scraper import BaseScraper
 
 
 class LvScraper(BaseScraper):
     BASE_URL = "https://kr.louisvuitton.com"
+    stop_on_detail_access_denied = True
 
     def extract_products_from_html(self, html: str, category_name: str, category_url: str) -> list[dict]:
-        # __NEXT_DATA__ 우선: Next.js JSON은 CSS 클래스명보다 구조가 안정적이고 색상/소재 포함
-        products = self._extract_products_from_next_data(html, category_name)
-        if not products:
-            products = self._extract_products_from_selectors(html, category_name, category_url)
-        if not products:
-            products = self._extract_products_from_json_ld(html, category_name)
+        # __NEXT_DATA__는 색상/소재까지 담고 있지만 SSR 초기 배치만 들어 있어 스크롤로
+        # 추가된 상품이 빠진다. DOM 카드와 합쳐야 어느 쪽도 누락되지 않는다.
+        soup = BeautifulSoup(html, "html.parser")
+        for section in soup.select("header, nav, footer, aside, [class*='recommend' i], "
+                                   "[data-testid*='recommend' i], [class*='cross-sell' i]"):
+            if section.parent and not section.find_parent(class_="lv-product-card"):
+                section.decompose()
+        merged: dict[str, dict] = {}
+        for source in (
+            self._extract_products_from_next_data(soup, category_name, category_url),
+            self._extract_products_from_selectors(soup, category_name, category_url),
+        ):
+            for product in source:
+                key = product.get("url") or product.get("reference") or product.get("name")
+                existing = merged.setdefault(key, product)
+                if existing is not product:
+                    for field, value in product.items():
+                        if value and not existing.get(field):
+                            existing[field] = value
+
+        products = list(merged.values()) or self._extract_products_from_json_ld(str(soup), category_name)
+        for product in products:
+            if not product.get("reference"):
+                product["reference"] = product_reference(product.get("url") or "")
         return self._deduplicate_by_url(products)
+
+    def _extract_loaded_category(self, html, category_name, expected_url):
+        actual_url = self.driver.current_url
+        expected = category_id(expected_url)
+        if not expected or category_id(actual_url) != expected:
+            raise ValueError(f"{category_name}의 설정 주소와 열린 페이지의 카테고리가 다릅니다: {actual_url}")
+        return self.extract_products_from_html(html, category_name, expected_url)
 
     # ── 페이지 로딩 대기 ───────────────────────────────────────────────────────
 
@@ -39,15 +68,18 @@ class LvScraper(BaseScraper):
             time.sleep(3.0)  # 아직 네비게이션 진행 중일 수 있으므로 추가 대기
 
         # __NEXT_DATA__ 또는 상품 카드가 DOM에 나타날 때까지 대기
+        def content_ready(driver):
+            if driver.find_elements(By.CSS_SELECTOR, "script#__NEXT_DATA__, li.lv-product-card, div.lv-product-card"):
+                return True
+            reason = self._detect_block_reason(driver.page_source)
+            if reason and reason != "browser_ntp_page":
+                raise SiteAccessDenied(f"루이비통이 상품 목록 접근을 제한했습니다 ({reason}).")
+            return False
+
         try:
-            WebDriverWait(self.driver, timeout).until(
-                lambda d: (
-                    d.find_elements(By.CSS_SELECTOR, "script#__NEXT_DATA__") or
-                    d.find_elements(By.CSS_SELECTOR, "li.lv-product-card, div.lv-product-card")
-                )
-            )
-        except Exception:
-            pass  # 타임아웃 시 그대로 진행 — 추출 단계에서 빈 페이지 감지
+            WebDriverWait(self.driver, timeout).until(content_ready)
+        except TimeoutException:
+            pass
 
         time.sleep(random.uniform(1.0, 2.0))
 
@@ -201,8 +233,7 @@ class LvScraper(BaseScraper):
 
     # ── 카테고리 목록 추출 ─────────────────────────────────────────────────────
 
-    def _extract_products_from_next_data(self, html: str, category_name: str) -> list[dict]:
-        soup = BeautifulSoup(html, "html.parser")
+    def _extract_products_from_next_data(self, soup, category_name: str, category_url: str) -> list[dict]:
         script = soup.find("script", id="__NEXT_DATA__")
         if not script:
             return []
@@ -223,9 +254,17 @@ class LvScraper(BaseScraper):
 
             if not items:
                 apollo = data.get("props", {}).get("apolloState", {})
-                for key, val in apollo.items():
-                    if key.startswith("Product:") and isinstance(val, dict):
-                        items.append(val)
+                root = apollo.get("ROOT_QUERY") or {}
+                category_key = category_id(category_url)
+                for key, section in root.items():
+                    if not category_key or category_key not in key or not isinstance(section, dict):
+                        continue
+                    section = apollo.get(section["__ref"], {}) if "__ref" in section else section
+                    for entry in section.get("products") or section.get("hits") or []:
+                        if isinstance(entry, dict):
+                            item = apollo.get(entry["__ref"]) if "__ref" in entry else entry
+                            if isinstance(item, dict):
+                                items.append(item)
 
             if not items:
                 for query in page_props.get("queries", []):
@@ -298,16 +337,15 @@ class LvScraper(BaseScraper):
 
         return products
 
-    def _extract_products_from_selectors(self, html: str, category_name: str, category_url: str) -> list[dict]:
+    def _extract_products_from_selectors(self, soup, category_name: str, category_url: str) -> list[dict]:
         selectors = self.config["selectors"]
         product_card_selector = selectors.get("product_card", "")
         if not product_card_selector:
             return []
 
-        soup = BeautifulSoup(html, "html.parser")
         cards = soup.select(product_card_selector)
 
-        sku_pattern = re.compile(r"[A-Z][0-9]{4}[0-9A-Z]")
+        sku_pattern = re.compile(r"(?<![A-Za-z0-9])(?=[A-Z0-9]{0,5}[0-9])(?=[A-Z0-9]{0,5}[A-Z])[A-Z0-9]{6}(?![A-Za-z0-9])")
         products = []
 
         for card in cards:
@@ -319,13 +357,14 @@ class LvScraper(BaseScraper):
             if not name:
                 continue
 
-            sku = self._extract_sku_from_card(card, name_tag, link_tag, sku_pattern)
-
             href = ""
             if link_tag and link_tag.has_attr("href"):
                 href = urljoin(category_url, link_tag["href"])
                 if href and not href.startswith("http"):
                     href = urljoin(self.BASE_URL, href)
+            sku = str(card.get("data-sku") or "").strip() or product_reference(href)
+            if not sku:
+                sku = self._extract_sku_from_card(card, name_tag, link_tag, sku_pattern)
 
             products.append({
                 "category": category_name,

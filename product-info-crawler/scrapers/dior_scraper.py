@@ -49,7 +49,9 @@ class DiorScraper(BaseScraper):
         products = []
         for key in dictionnary:
             for hit in (dictionnary[key] or {}).get("hits", []):
-                name = hit.get("title") or hit.get("titleInt") or "N/A"
+                name = str(hit.get("title") or hit.get("titleInt") or "").strip()
+                if not name:
+                    continue
 
                 price_data = hit.get("price") or {}
                 price = price_data.get("value") if isinstance(price_data, dict) else None
@@ -77,7 +79,7 @@ class DiorScraper(BaseScraper):
 
                 products.append({
                     "category": category_name,
-                    "name": str(name).strip(),
+                    "name": name,
                     "price": price,
                     "url": full_url,
                     "reference": str(reference).strip(),
@@ -227,6 +229,9 @@ class DiorScraper(BaseScraper):
             name_tag = card.select_one(selectors.get("name", ""))
             price_tag = card.select_one(selectors.get("price", ""))
             link_tag = card.select_one(selectors.get("link", ""))
+            name = name_tag.get_text(strip=True) if name_tag else ""
+            if not name:
+                continue
 
             href = ""
             if link_tag and link_tag.has_attr("href"):
@@ -234,7 +239,7 @@ class DiorScraper(BaseScraper):
 
             products.append({
                 "category": category_name,
-                "name": name_tag.get_text(strip=True) if name_tag else "N/A",
+                "name": name,
                 "price": parse_price(price_tag) if price_tag else None,
                 "url": href,
                 "reference": "",

@@ -9,7 +9,7 @@ Akamai, Cloudflare, Imperva, DataDome, reCAPTCHA, hCaptcha 등
 - **undetected-chromedriver** (UC 모드) — ChromeDriver 감지 우회
 - **headless 비활성화** — 헤드리스 모드는 Akamai 탐지 확률을 크게 높임
 - **stealth 라이브러리 미사용** — 최신 Akamai가 selenium-stealth의 중복 설정을 역으로 감지함
-- **랜덤 지연** — 카테고리 간 `inter_category_delay_sec × random.uniform(0.8, 1.5)`
+- **랜덤 지연** — 카테고리 간 `inter_category_delay_sec × random.uniform(0.8, 1.2)`
 - **인간형 스크롤** — `human_scroll()`: 소단위 분할 스크롤 + 미세 대기
 
 ## 차단 감지 종류 (`_detect_block_reason()`)
@@ -28,5 +28,7 @@ Akamai, Cloudflare, Imperva, DataDome, reCAPTCHA, hCaptcha 등
 ## 차단 발생 시 대처
 
 1. `tmp_debug/{brand_id}/*.html` 파일을 브라우저로 열어 차단 화면 확인
-2. `inter_category_delay_sec` 값을 올리거나 수동으로 브라우저를 조작해 쿠키 확보 후 재시도
-3. 브랜드 사이트에서 수동 접속 후 CAPTCHA 통과 → 같은 Chrome 프로필로 크롤러 재실행 시도
+2. `inter_category_delay_sec` 값을 올리고 잠시 뒤 재시도
+3. 일반 Chrome에서 해당 지역 사이트가 정상 노출되는지 확인
+
+크롤러는 실행마다 임시 Chrome 프로필을 만들고 종료 시 닫습니다. 일반 Chrome에서 얻은 로그인·쿠키·CAPTCHA 통과 상태는 다음 크롤러 실행에 자동 재사용되지 않습니다. 지속 프로필을 전제로 문제를 해결하지 마세요.

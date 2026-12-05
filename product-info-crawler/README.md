@@ -1,78 +1,99 @@
 # Product Info Crawler
 
-브랜드 카테고리 페이지에서 상품 정보를 수집해 Google Sheets 또는 Excel에 저장하는 내부용 크롤러입니다.
-브랜드별 설정은 `config/*.json`에 두고, 실행 UI는 Streamlit으로 제공합니다.
+## 루이비통 재고 조사 시작
 
-## 현재 지원 기능
+1. Windows에서 처음 한 번 `설치.bat`를 실행하고, `실행.bat`로 프로그램을 엽니다.
+2. **상품 정보 수집 → Louis Vuitton → Excel**에서 조사할 카테고리를 선택합니다.
+3. **안전하게 크롤링 시작**으로 목록을 수집합니다. 브라우저에서 카테고리 페이지를 직접 열 수 있으면, 필요한 상품이 표시된 페이지를 Ctrl+S로 저장한 뒤 **저장한 루이비통 카테고리 페이지로 재고 조사 준비**에서도 가져올 수 있습니다. 이 경로는 파일에 들어 있는 상품을 읽고, 원본 주소가 선택 범위와 일치하는지 확인합니다.
+4. **매장 재고 확인 → Louis Vuitton → 방금 수집한 상품**을 고릅니다. **조회 대상 미리보기 → 수동 재고 조사표 다운로드**를 누릅니다. 엑셀에 있는 공식 상품 링크에서 매장별 재고를 확인하고 매장·재고 상태·확인 시각을 기록합니다. 프로그램을 새로 열면 **상품 Excel**에 저장된 시트를 선택해 조사할 수 있습니다.
 
-- `config` 디렉터리의 브랜드 설정 자동 탐색
-- 브랜드별 scraper 동적 로딩
-- 카테고리별 선택 실행
-- Google Sheets / Excel 저장 대상 선택
-- `덮어쓰기` / `이어쓰기` 저장 방식 선택
-- 실행 진행률과 카테고리별 성공/실패 표시
+조사표의 초기 재고 상태는 ‘미조회’입니다. 목록의 상품명·품번·가격만 필요하면 **상세정보 수집**을 끄세요. 상품별 상세 페이지 방문을 생략합니다.
 
-## 디렉터리 구조
+## 프로젝트 소개
 
-- `main.py`: Streamlit 진입점
-- `config/`: 브랜드별 설정 파일
-- `scrapers/`: 브랜드별 scraper 구현과 registry
-- `utils/`: 설정 로더, Google Sheets/Excel 저장 헬퍼
-- `credentials/`: 서비스 계정 키 파일 위치
-- `tests/`: 스모크 테스트
+브랜드 카테고리 페이지에서 상품 정보를 수집해 Excel 또는 Google Sheets에 안전하게 반영하는 내부용 크롤러입니다. Streamlit 화면에서 브랜드·카테고리·저장 방식을 고를 수 있고, 브랜드 설정은 `config/*.json`에서 자동 탐색합니다.
 
-## 설치
+현재 저장소에는 18개 브랜드, 70개 카테고리 설정이 들어 있습니다.
 
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+- Balenciaga, Berluti, Bottega Veneta, Boucheron, Bulgari, Burberry
+- Cartier, Celine, Chaumet, Damiani, Dior, Fendi
+- Gucci, Loro Piana, Louis Vuitton, Miu Miu, Prada, Saint Laurent
+
+실제 사이트 개편이나 봇 차단에 따라 특정 브랜드의 수집 규칙은 조정이 필요할 수 있습니다. 한 브랜드 설정이 잘못되어도 나머지 정상 브랜드는 계속 사용할 수 있고, 설정 오류는 시작 화면에 따로 표시됩니다.
+
+## 빠른 시작
+
+Windows에 Chrome을 설치하고 `설치.bat`와 `실행.bat`를 차례로 실행합니다. 터미널에서 실행할 때는 다음 명령을 사용합니다.
+
+```powershell
+uv sync --locked --python 3.11
+uv run streamlit run main.py
 ```
 
-Google Sheets 서비스 계정 키는 `credentials/service_account.json` 경로에 둡니다.
+Google Sheets를 사용할 때만 `credentials/service_account.json`과 대상 문서 공유 권한이 필요합니다. Excel 전용 실행에는 Google 계정 설정이 필요하지 않습니다.
 
-## 실행
+## 상품 정보 수집
 
-```bash
-streamlit run main.py
+기본 흐름은 다음과 같습니다.
+
+1. `상품 정보 수집`과 브랜드를 선택합니다.
+2. Excel 또는 Google Sheets를 선택합니다.
+3. 저장 방식을 선택합니다. 기본값은 `안전 업데이트`입니다.
+4. 카테고리와 상세정보·이미지 옵션을 선택합니다.
+5. `안전하게 크롤링 시작`을 누릅니다.
+
+### 저장 방식
+
+| 방식 | 동작 | 권장 용도 |
+|---|---|---|
+| 안전 업데이트(기본) | 레퍼런스, 없으면 URL이 같은 행을 갱신합니다. 이번 수집에서 보이지 않은 기존 행과 새 결과의 빈칸에 대응하는 기존 상세값은 보존합니다. | 일상적인 재수집 |
+| 현재 수집 결과로 완전 교체 | 선택한 카테고리 시트를 이번 결과만으로 바꿉니다. 상품 수 급감·구성 급변·스크롤/상세 미완료·과도한 가격 누락이 감지되면 저장을 차단합니다. | 실제 전량 교체가 필요할 때 |
+| 기존 행 아래에 그대로 추가 | 기존 행은 건드리지 않고 새 행을 추가합니다. 동일 상품도 중복됩니다. | 실행 이력을 행으로 쌓아야 할 때만 |
+
+0건 결과, 상품명·카테고리·레퍼런스/URL 누락, 대상과 다른 카테고리, 비정상 URL 또는 동일 identity 중복은 저장 방식과 무관하게 차단됩니다. 완전 교체의 위험 동의는 상품 수 급감·상품 구성 급변·스크롤 미완료만 해제하며, 구조 오류·상세 미완료·과도한 가격 누락은 무시하지 못합니다.
+
+상세 수집은 `.crawler_state/checkpoints`에 중간 상태를 원자적으로 저장합니다. 중단 후 다시 실행하면 완료된 상품만 복구하고 실패·미완료 상품은 다시 시도합니다. 이미 내보낸 상세정보 재사용을 켜면 설명·소재·사이즈가 있는 동일 상품의 재방문도 줄일 수 있습니다.
+
+## 저장 안전성
+
+상품 파일의 공통 열은 다음 10개입니다.
+
+```text
+번호 | 상품명 | 레퍼런스 | 색상 | 소재 | 카테고리 | 가격 | 사이즈 | 설명 | 링크
 ```
 
-실행 후 화면에서 아래 순서로 사용합니다.
+- Excel: Windows가 지정한 실제 바탕화면(OneDrive 리디렉션 포함)의 `Brand_Product_Data/{브랜드명}.xlsx`에 저장합니다. 같은 폴더의 `.backups`에 최근 백업 5개를 남긴 뒤, 완성된 임시 파일을 원자적으로 교체합니다. Excel/LibreOffice에서 파일을 열어 둔 경우 저장을 중단하고 안내합니다.
+- Google Sheets: `{브랜드명} : {카테고리명}` 탭을 사용하며 Excel과 같은 병합·검증 규칙을 적용합니다. Google API에는 파일 단위 원자적 교체와 로컬 백업이 없으므로 네트워크 장애 시 부분 반영 가능성이 있습니다.
+- 기존 시트 헤더가 예상 스키마와 다르거나 10개 표준 열 밖에 값·메모·링크가 있으면 데이터를 지우거나 자동 보정하지 않고 저장을 중단합니다. A1 메모/주석은 시트 원본 이름 충돌 방지용 내부 메타데이터 영역으로 예약됩니다.
 
-1. 브랜드 선택
-2. 저장 대상 선택
-3. 저장 방식 선택
-4. 수집할 카테고리 선택
-5. `크롤링 시작` 실행
+이미지 다운로드를 켜면 실제 바탕화면의 `Brand_Product_Images/{brand}/{reference}`에 저장합니다. 외부 상품번호는 안전한 폴더명으로 변환됩니다. 배경 제거를 처음 사용하면 모델 다운로드 때문에 시작이 오래 걸릴 수 있습니다.
 
-## Excel 저장 경로
+## 매장 재고 확인
 
-- 저장 폴더: `바탕화면/Brand_Product_Data`
-- 파일명: 선택한 브랜드명과 동일한 `.xlsx` 파일
-- 시트명: 사용자가 선택한 카테고리명
+Louis Vuitton은 공식 상품 링크가 담긴 수동 조사표를 제공합니다. Dior는 상품 Excel에서 선택한 시트의 품번으로 매장 재고를 자동 조회합니다.
 
-예시:
+- 기본값인 `전체 상품 새로 확인`은 변동이 잦은 재고를 전부 다시 조회합니다.
+- `완료된 상품은 건너뛰고 이어서`는 카테고리+SKU 기준으로 성공 또는 명시적 재고 없음 행만 건너뜁니다.
+- 오류 행은 완료로 간주하지 않아 다음 실행에서 다시 시도합니다.
+- 결과는 원본 옆의 `{브랜드명}_stock.xlsx`에 체크포인트 단위로 원자 저장됩니다. 같은 파일을 대상으로 한 두 재고 실행은 동시에 진행되지 않으며, 상품 원본 형식의 파일을 재고 파일로 오인하면 변경 없이 중단합니다.
 
-- `C:\Users\<사용자>\Desktop\Brand_Product_Data\Celine.xlsx`
-- 시트: `Belts(Woman)`, `Bracelets(Woman)`
+Dior는 GraphQL 오류와 네트워크 오류를 구분해 재시도합니다.
 
-## 브랜드 추가 방법
+## 프로젝트 구조
 
-1. `scrapers/{brand_key}_scraper.py` 파일 추가
-2. 클래스 이름을 `{BrandKey}Scraper` 규칙으로 작성
-3. `config/{brand_id}.json` 추가
-4. 설정 파일의 `brand` 섹션에 아래 값 입력
+- `main.py`: Streamlit 표시와 사용자 입력
+- `crawler_core/`: 실행 오케스트레이션, 타입 모델, 품질 게이트, 체크포인트, 안전 저장, 재고 실행기
+- `scrapers/`: 공통 `BaseScraper`와 브랜드별 특수 파서
+- `config/`: 자동 탐색되는 브랜드 설정과 `_template.json`
+- `utils/`: 사이트·이미지·Google 인증·레거시 호환 유틸리티
+- `tests/`: 파서, 설정, 실행기, 저장 안정성 회귀 테스트
 
-```json
-"brand": {
-  "id": "celine",
-  "display_name": "Celine",
-  "scraper": "celine"
-}
-```
+새 브랜드는 일반적인 카드 목록과 JSON-LD 상세 구조라면 config 파일만으로 작동합니다. `scrapers/{brand}_scraper.py`가 없을 때 registry가 `BaseScraper`를 사용하며, 사이트 구조가 특수할 때만 전용 클래스를 추가합니다. 자세한 내용은 [새 브랜드 추가 방법](docs/add-brand.md)과 [설정 가이드](docs/config-guide.md)를 참고하세요.
 
 ## 테스트
 
-```bash
-python -m unittest discover -s tests
+```powershell
+uv run python -m unittest discover -s tests -v
 ```
+
+구조와 안전 정책은 [아키텍처 문서](docs/architecture.md), 화면 사용법은 [사용자 매뉴얼](USER_MANUAL.md)을 참고하세요.

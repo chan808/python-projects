@@ -8,7 +8,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
-from utils.helper import parse_price, scroll_to_bottom
+from utils.helper import parse_price
 
 from .base_scraper import BaseScraper
 
@@ -24,6 +24,7 @@ class CelineScraper(BaseScraper):
         self.driver.get(url)
 
         selectors = self.config["selectors"]
+        scraping_settings = self.config.get("scraping_settings", {})
         try:
             WebDriverWait(self.driver, 10).until(
                 EC.presence_of_element_located((By.CSS_SELECTOR, selectors["product_card"]))
@@ -33,7 +34,8 @@ class CelineScraper(BaseScraper):
             self._check_html_or_raise(category_name, html, [])
             return []
 
-        scroll_to_bottom(self.driver, self.config["scraping_settings"].get("scroll_pause_time", 2))
+        self._dismiss_known_popups(scraping_settings)
+        self._scroll_for_lazy_content(scraping_settings)
 
         html = self.driver.page_source
         soup = BeautifulSoup(html, "html.parser")
@@ -46,7 +48,9 @@ class CelineScraper(BaseScraper):
 
         for card in cards:
             name_tag = card.select_one(selectors["name"])
-            name = name_tag.get_text(strip=True) if name_tag else "N/A"
+            name = name_tag.get_text(strip=True) if name_tag else ""
+            if not name:
+                continue
 
             price_tag = card.select_one(selectors["price"])
             price = parse_price(price_tag) if price_tag else None

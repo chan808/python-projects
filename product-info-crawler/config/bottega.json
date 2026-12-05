@@ -1,7 +1,7 @@
 {
   "brand": {
     "id": "bottega",
-    "display_name": "Bottega",
+    "display_name": "Bottega Veneta",
     "scraper": "bottega"
   },
   "google_sheets": {
@@ -10,16 +10,44 @@
   },
   "scraping_settings": {
     "headless": false,
-    "scroll_pause_time": 2
+    "scroll_pause_time": 2,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 40,
+    "max_scroll_seconds": 420,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '닫기')]"
+    ]
   },
   "selectors": {
-    "product_card": "div.l-productgrid__item",
-    "name": "h2.c-product__name.text-truncate",
+    "product_card": "div.c-product__wrapper",
+    "name": "div.c-product__name",
     "price": "p.c-price__value--current",
-    "link": "a.c-product__link.c-product__focus"
+    "link": "a.c-product__link.c-product__focus",
+    "colors": "span.u-sronly"
+  },
+  "reference": {
+    "source": "attr",
+    "attrs": ["data-pid"]
   },
   "detail_selectors": {
-    "color": "span.l-pdp__colorname"
+    "colors": ".l-pdp__colorname",
+    "material": ".l-pdp__material",
+    "sizes": ".c-product__sizemodel"
   },
   "categories": {
     "Shoes(Man)": "https://www.bottegaveneta.com/ko-kr/%EB%82%A8%EC%84%B1-%EC%BB%AC%EB%A0%89%EC%85%98/%EC%8A%88%EC%A6%88/%EC%8A%A4%EB%8B%88%EC%BB%A4%EC%A6%88",

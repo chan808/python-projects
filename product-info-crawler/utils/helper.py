@@ -1,8 +1,17 @@
 import random
 import re
+from decimal import Decimal, InvalidOperation
 import time
 
-from bs4 import BeautifulSoup
+
+_LOAD_MORE_XPATH = (
+    "//button["
+    "contains(., '더 보기') or contains(., '더보기') or contains(., '더 불러오기')"
+    " or contains(., 'View more') or contains(., 'View More')"
+    " or contains(., 'Load more') or contains(., 'Load More')"
+    " or contains(., 'Show more') or contains(., 'Show More')"
+    "]"
+)
 
 
 def human_scroll(driver, distance: int = None):
@@ -24,101 +33,163 @@ def human_scroll(driver, distance: int = None):
         time.sleep(random.uniform(0.05, 0.15))
 
 
+def count_elements(driver, selector: str) -> int:
+    """page_source를 파싱하지 않고 브라우저에서 직접 센다 (PLP HTML은 수 MB라 파싱 비용이 크다)."""
+    if not selector:
+        return 0
+    try:
+        return int(driver.execute_script("return document.querySelectorAll(arguments[0]).length;", selector))
+    except Exception:
+        return 0
+
+
+def _at_page_bottom(driver, slack: int = 150) -> bool:
+    try:
+        return bool(driver.execute_script(
+            "return (window.innerHeight + window.pageYOffset) >= "
+            "(document.documentElement.scrollHeight - arguments[0]);",
+            slack,
+        ))
+    except Exception:
+        return True
+
+
+def _scroll_to_content_bottom(driver, max_steps: int = 60) -> None:
+    """현재 로드된 콘텐츠의 바닥까지 내려간다.
+    한 루프에 한 화면씩만 내리면 첫 배치(수십 개)의 바닥에도 닿지 못해 다음 배치가
+    영영 트리거되지 않는다 — 무한스크롤에서 첫 화면만 수집되던 원인."""
+    for _ in range(max_steps):
+        if _at_page_bottom(driver):
+            return
+        human_scroll(driver)
+        time.sleep(random.uniform(0.15, 0.35))
+
+
+def _click_load_more_buttons(driver) -> bool:
+    from selenium.webdriver.common.by import By
+    clicked = False
+    try:
+        for button in driver.find_elements(By.XPATH, _LOAD_MORE_XPATH):
+            if not button.is_displayed():
+                continue
+            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", button)
+            time.sleep(0.3)
+            driver.execute_script("arguments[0].click();", button)
+            clicked = True
+            time.sleep(1.0)
+    except Exception:
+        pass
+    return clicked
+
+
 def scroll_until_lazy_content_loaded(
     driver,
     pause_time: float,
     product_card_selector: str,
     placeholder_selector: str,
-    max_loops: int = 8,
-    max_placeholder_retries: int = 2,
+    max_loops: int = 20,
+    max_placeholder_retries: int = 3,
     stable_rounds_to_finish: int = 2,
+    max_seconds: float = 300.0,
 ) -> dict:
-    from selenium.webdriver.common.by import By
-    last_count = 0
+    """무한스크롤 PLP를 끝까지 내려 모든 상품 카드를 DOM에 올린다.
+
+    한 루프 = 로드된 콘텐츠 바닥까지 내려가서 다음 배치를 기다리는 한 사이클이므로
+    max_loops는 "추가 로딩 배치 수"에 해당한다.
+    반환: {product_count, placeholder_count, placeholder_retries, loops, reached_end}
+    """
+    started = time.monotonic()
+    last_count = count_elements(driver, product_card_selector)
     stable_rounds = 0
     placeholder_retries = 0
+    reached_end = False
+    loops = 0
 
-    for _ in range(max_loops):
-        # [수정] 인간다운 스크롤 적용
-        human_scroll(driver)
-        
-        # [추가] "더보기" 또는 "View More" 버튼이 보일 경우 클릭 시도
-        try:
-            # 루이비통의 다양한 더보기 버튼 텍스트 대응 (띄어쓰기 유무 모두 포함)
-            # [수정] 화면에 보이는 '모든' 더보기 버튼을 찾아서 클릭
-            load_more_buttons = driver.find_elements(By.XPATH, "//button[contains(., '더 보기') or contains(., '더보기') or contains(., 'View more') or contains(., 'Load more') or contains(., 'View More') or contains(., 'Load More')]")
-            clicked_any = False
-            for btn in load_more_buttons:
-                if btn.is_displayed():
-                    # 버튼의 위치로 이동 후 클릭 (더 안정적)
-                    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", btn)
-                    time.sleep(0.5)
-                    driver.execute_script("arguments[0].click();", btn)
-                    clicked_any = True
-                    # 버튼 클릭 후 데이터가 로드될 시간을 줌
-                    time.sleep(1.5)
-            
-            if clicked_any:
-                # 무언가 클릭했다면 추가 데이터 로드를 위해 한 번 더 대기
-                time.sleep(1.0)
-        except Exception:
-            pass
-
+    while loops < max_loops and time.monotonic() - started < max_seconds:
+        loops += 1
+        _scroll_to_content_bottom(driver)
+        clicked = _click_load_more_buttons(driver)
         time.sleep(pause_time * random.uniform(0.8, 1.2))
 
-        html = driver.page_source
-        # [수정] 잘못된 파서 이름 'parser.parser'를 'html.parser'로 통일
-        soup = BeautifulSoup(html, "html.parser")
-        cards = soup.select(product_card_selector)
-        placeholders = soup.select(placeholder_selector) if placeholder_selector else []
-        product_count = len(cards)
-        placeholder_count = len(placeholders)
+        product_count = count_elements(driver, product_card_selector)
 
-        if placeholder_count > 0 and placeholder_retries < max_placeholder_retries:
+        if product_count > last_count:
+            last_count = product_count
+            stable_rounds = 0
+            continue
+
+        if count_elements(driver, placeholder_selector) > 0 and placeholder_retries < max_placeholder_retries:
+            # 스켈레톤이 남아 있으면 살짝 되올려 IntersectionObserver를 다시 발화시킨다
             placeholder_retries += 1
-            driver.execute_script("window.scrollTo(0, 0);")
-            time.sleep(pause_time)
-            driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
+            driver.execute_script("window.scrollBy(0, -600);")
             time.sleep(pause_time)
             continue
 
-        if product_count == last_count:
-            stable_rounds += 1
-            if stable_rounds >= stable_rounds_to_finish:
-                break
-        else:
-            last_count = product_count
-            stable_rounds = 0
+        if clicked:
+            continue
 
-    final_html = driver.page_source
-    final_soup = BeautifulSoup(final_html, "html.parser")
-    final_products = len(final_soup.select(product_card_selector))
-    final_placeholders = len(final_soup.select(placeholder_selector)) if placeholder_selector else 0
+        stable_rounds += 1
+        if stable_rounds >= stable_rounds_to_finish:
+            reached_end = True
+            break
 
     return {
-        "product_count": final_products,
-        "placeholder_count": final_placeholders,
+        "product_count": count_elements(driver, product_card_selector),
+        "placeholder_count": count_elements(driver, placeholder_selector),
         "placeholder_retries": placeholder_retries,
+        "loops": loops,
+        "reached_end": reached_end,
     }
 
 
-def scroll_to_bottom(driver, pause_time: float, product_card_selector: str = None):
-    """페이지 끝까지 스크롤하여 모든 데이터를 로드합니다."""
-    last_height = driver.execute_script("return document.body.scrollHeight")
-    while True:
-        human_scroll(driver)
-        time.sleep(pause_time)
-        new_height = driver.execute_script("return document.body.scrollHeight")
-        if new_height == last_height:
-            break
-        last_height = new_height
+def parse_price_value(raw_price):
+    """Normalize localized integer prices without treating decimals as digits.
+
+    Korean storefronts occasionally expose schema/content prices as floats or
+    decimal strings (for example ``1900000.00``). Simply stripping every
+    non-digit would multiply those values by 10 or 100. Thousands separators
+    are removed, while a final one- or two-digit group is treated as a decimal
+    fraction and truncated because the workbook price contract is integer.
+    """
+
+    if raw_price in (None, "") or isinstance(raw_price, bool):
+        return None
+    if isinstance(raw_price, (int, float, Decimal)):
+        try:
+            numeric = Decimal(str(raw_price))
+        except (InvalidOperation, ValueError):
+            return None
+        return int(numeric) if numeric.is_finite() else None
+
+    compact = re.sub(r"[^\d.,+-]", "", str(raw_price).strip())
+    if not compact or not any(character.isdigit() for character in compact):
+        return None
+
+    last_dot = compact.rfind(".")
+    last_comma = compact.rfind(",")
+    separator_index = max(last_dot, last_comma)
+    fractional_digits = (
+        len(compact) - separator_index - 1 if separator_index >= 0 else 0
+    )
+    has_decimal_fraction = separator_index >= 0 and fractional_digits in {1, 2}
+
+    if has_decimal_fraction:
+        integer_part = re.sub(r"[^\d+-]", "", compact[:separator_index])
+        fractional_part = re.sub(r"\D", "", compact[separator_index + 1 :])
+        normalized = f"{integer_part or '0'}.{fractional_part}"
+    else:
+        normalized = re.sub(r"[^\d+-]", "", compact)
+
+    try:
+        numeric = Decimal(normalized)
+    except InvalidOperation:
+        return None
+    return int(numeric) if numeric.is_finite() else None
 
 
 def parse_price(tag):
     content_price = tag.get("content")
     if content_price:
-        return int(content_price)
+        return parse_price_value(content_price)
 
-    price_text = tag.get_text(strip=True)
-    digits = re.sub(r"[^\d]", "", price_text)
-    return int(digits) if digits else None
+    return parse_price_value(tag.get_text(strip=True))

@@ -1,9 +1,8 @@
 import re
 
-import gspread
+from crawler_core.schema import SHEET_HEADERS, product_to_row, validate_headers
 
 
-SHEET_HEADERS = ["번호", "상품명", "레퍼런스", "색상", "소재", "카테고리", "가격", "사이즈", "설명", "링크"]
 WRITE_MODE_APPEND = "append"
 WRITE_MODE_OVERWRITE = "overwrite"
 SUPPORTED_WRITE_MODES = {WRITE_MODE_APPEND, WRITE_MODE_OVERWRITE}
@@ -11,6 +10,8 @@ WORKSHEET_INITIAL_ROWS = 5000
 
 
 def get_spreadsheet(json_key_file: str, spreadsheet_name: str):
+    import gspread
+
     try:
         gc = gspread.service_account(filename=json_key_file)
         return gc.open(spreadsheet_name)
@@ -33,6 +34,8 @@ def sanitize_sheet_name(name: str) -> str:
 
 
 def get_or_create_worksheet(spreadsheet, sheet_name: str):
+    import gspread
+
     sanitized_name = sanitize_sheet_name(sheet_name)
     try:
         worksheet = spreadsheet.worksheet(sanitized_name)
@@ -49,13 +52,15 @@ def _header_range() -> str:
 
 def ensure_headers(worksheet) -> None:
     header_row = worksheet.row_values(1)
-    if header_row[: len(SHEET_HEADERS)] != SHEET_HEADERS:
-        worksheet.update(_header_range(), [SHEET_HEADERS])
+    if not any(value not in (None, "") for value in header_row):
+        worksheet.update(_header_range(), [list(SHEET_HEADERS)])
+        return
+    validate_headers(header_row, location=getattr(worksheet, "title", "Google Sheets"))
 
 
 def clear_worksheet(worksheet) -> None:
     worksheet.clear()
-    worksheet.update(_header_range(), [SHEET_HEADERS])
+    worksheet.update(_header_range(), [list(SHEET_HEADERS)])
 
 
 def append_products_to_sheet(worksheet, products: list[dict], write_mode: str = WRITE_MODE_APPEND) -> int:
@@ -71,20 +76,6 @@ def append_products_to_sheet(worksheet, products: list[dict], write_mode: str = 
     if not products:
         return 0
 
-    rows = [
-        [
-            "",
-            product["name"],
-            product["reference"],
-            product.get("colors", ""),
-            product.get("material", ""),
-            product["category"],
-            product["price"],
-            product.get("sizes", ""),
-            product.get("description", ""),
-            product.get("url", ""),
-        ]
-        for product in products
-    ]
-    worksheet.append_rows(rows)
+    rows = [product_to_row(product, "") for product in products]
+    worksheet.append_rows(rows, value_input_option="RAW")
     return len(rows)

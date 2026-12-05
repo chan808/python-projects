@@ -1,0 +1,57 @@
+{
+  "brand": {
+    "id": "damiani",
+    "display_name": "Damiani",
+    "scraper": "damiani"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "다미아니 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 2.5,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 40,
+    "max_scroll_seconds": 420,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '모두 수락')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "selectors": {
+    "product_card": ".product-item",
+    "name": ".product-item-name",
+    "price": "[data-price-type='finalPrice'] .price",
+    "link": ".product-item-link"
+  },
+  "_reference_note": "카드에 SKU 속성이 없다. 상세 JSON-LD sku(20078477_c)는 URL 꼬리(-20078477-c)와 구분자가 달라 이미지 파일명에서 뽑는다.",
+  "reference": {
+    "source": "regex",
+    "target": "any",
+    "pattern": "/([0-9]+(?:_[A-Za-z0-9]+)?)_[0-9]+\\.jpg"
+  },
+  "detail_selectors": {
+    "material": ".product-detail-item.material .product-detail-value, .product-detail-item.stone_type .product-detail-value, .product-detail-item.diamond_carats .product-detail-value",
+    "sizes": ".super-attribute-select option[value]:not([value='']), .product-detail-item.chain_lenght .product-detail-value"
+  },
+  "categories": {
+    "Ring": "https://www.damiani.com/ko_kr/jewelry/rings",
+    "Necklace": "https://www.damiani.com/ko_kr/jewelry/necklaces"
+  }
+}

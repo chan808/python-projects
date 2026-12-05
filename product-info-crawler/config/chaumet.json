@@ -1,0 +1,59 @@
+{
+  "brand": {
+    "id": "chaumet",
+    "display_name": "Chaumet",
+    "scraper": "chaumet"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "쇼메 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 2.5,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 40,
+    "max_scroll_seconds": 420,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., '계속하기')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '모두 수락')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "selectors": {
+    "product_card": ".c-product-card",
+    "name": ".product__name span:not(.c-product-card__title-second)",
+    "price": "[data-price-type='finalPrice'] .price",
+    "link": ".product__name"
+  },
+  "reference": {
+    "source": "regex",
+    "target": "url",
+    "pattern": "-([0-9]+)$"
+  },
+  "detail_selectors": {
+    "description": ".information__content",
+    "colors": ".variants__expandable .variant__item.current",
+    "material": ".table-informations tr:nth-of-type(2) td, .table-informations tr:nth-of-type(4) td",
+    "images": ".slider-img-product img[data-src*='_primary'], .slider-img-product img[data-src*='_secondary']"
+  },
+  "categories": {
+    "Ring": "https://www.chaumet.com/kr_kr/jewellery/rings",
+    "Necklace": "https://www.chaumet.com/kr_kr/jewellery/necklaces"
+  }
+}

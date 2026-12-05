@@ -1,0 +1,69 @@
+{
+  "_comment": "새 브랜드 config 템플릿. 이 파일은 언더스코어로 시작하므로 브랜드 목록에 노출되지 않는다. config/{brand_id}.json 으로 복사해서 사용할 것.",
+
+  "brand": {
+    "id": "BRAND_ID",
+    "display_name": "Brand Display Name",
+    "scraper": "BRAND_ID"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "브랜드명 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 3.0,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 40,
+    "max_scroll_seconds": 420,
+    "max_placeholder_retries": 3,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+
+  "_selectors_help": "product_card / name / price / link 는 필수. colors 는 카드에 색상이 노출될 때만. lazy_placeholder 는 스켈레톤 요소가 있을 때만.",
+  "selectors": {
+    "product_card": "",
+    "name": "",
+    "price": "",
+    "link": "",
+    "colors": "",
+    "lazy_placeholder": ""
+  },
+
+  "_reference_help": "SKU 추출 규칙. attr = 카드/링크의 속성값, regex = 정규식(target: url|card|any). 생략하면 상세 페이지 JSON-LD의 sku 를 사용한다.",
+  "reference": {
+    "source": "regex",
+    "target": "url",
+    "pattern": ""
+  },
+
+  "_detail_selectors_help": "JSON-LD로 못 채운 필드만 폴백으로 사용. description/colors/material 은 매칭 전부를 줄바꿈으로 연결, sizes/images 는 중복 제거 후 연결.",
+  "detail_selectors": {
+    "description": "",
+    "colors": "",
+    "material": "",
+    "sizes": "",
+    "images": ""
+  },
+
+  "categories": {
+    "Bag(Woman)": ""
+  }
+}

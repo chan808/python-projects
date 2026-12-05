@@ -27,11 +27,12 @@ JSON 구조:
     "sizes": "...",
     "colors": "...",
     "material": "...",
-    "image_urls": "...",
-    "store_inventory": "..."
+    "image_urls": "..."
   }
 }
 ```
+
+매장 재고는 상품 상세 결과에 포함하지 않는다. `매장 재고 확인` 작업의 결과는 상품 파일 옆 `{브랜드명}_stock.xlsx`에 별도로 저장된다.
 
 ## 상세 수집 예외 로그
 
@@ -41,11 +42,17 @@ JSON 구조:
 tmp_debug/detail_errors.log
 ```
 
-각 항목은 상품 URL + Python traceback으로 구성. diag 파일이 생성되지 않거나 특정 상품에서 계속 실패한다면 이 파일을 먼저 확인.
+각 항목은 상품 URL + Python traceback으로 구성된다. diag 파일이 생성되지 않거나 특정 상품에서 계속 실패한다면 이 파일을 먼저 확인한다. 앱 전체 실행 오류와 저장 오류는 `.crawler_state/logs/crawler.log`에도 회전 기록된다.
 
-## 분석 스크립트
+## 재고 조회 진단
 
-루트에 `analyze_lv.py`, `analyze_dior.py` 등 일회성 분석 스크립트가 있다. HTML 구조 파악용으로 사용 후 커밋 불필요.
+Dior 자동 조회는 `Dior_stock.xlsx`의 `결과`와 `확인시각` 열을 확인한다.
+
+- 매장 열에 `O`가 있고 `결과`가 비어 있음: 해당 매장의 재고 확인 성공
+- `결과`가 `재고없음`: 조회는 성공했지만 보유 매장이 없음
+- `결과`가 `오류: ...`: API·네트워크·파싱 실패. 완료로 간주하지 않아 다음 `이어서` 실행에서 재시도
+
+전체 새로고침 중 한 SKU가 실패하면 예전 매장 `O` 표시는 지워져 오래된 재고가 현재 값처럼 보이지 않는다. Dior의 GraphQL 오류 메시지와 네트워크 상태를 확인한다.
 
 ## 흔한 오류
 
@@ -57,4 +64,5 @@ tmp_debug/detail_errors.log
 | `gspread.SpreadsheetNotFound` | Sheets 파일명 불일치 | `config.google_sheets.spreadsheet_name` 확인 |
 | `ConfigError: 서비스 계정 키 파일이 없습니다` | credentials 파일 누락 | `credentials/service_account.json` 확인 |
 | 상세 수집 후 색상/소재/설명 모두 빈값 | SPA 렌더링 전에 HTML 캡처됨 | `_wait_for_detail_content()` 오버라이드 확인, `detail_errors.log` 확인 |
-| LV 재고매장 빈값 | 실제 매장 재고 없음(정상) 또는 API 오류 | `store_inventory` 칸에 `[API_ERROR]` 접두사 있으면 오류, 없으면 정상 |
+| LV 조사표에 상품이 빠짐 | 선택 범위 또는 품번 누락 | 조회 대상 미리보기에서 선택한 시트와 품번을 확인 |
+| Dior 재고 조회 오류 | GraphQL 상품 없음·서버 오류·네트워크 오류 | `_stock.xlsx`의 오류 요약 확인. 일시 오류는 내부 재시도 후에도 실패하면 다음 실행에서 재시도 |

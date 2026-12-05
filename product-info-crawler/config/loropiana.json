@@ -1,0 +1,54 @@
+{
+  "brand": {
+    "id": "loropiana",
+    "display_name": "Loro Piana",
+    "scraper": "loropiana"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "로로피아나 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 2,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 40,
+    "max_scroll_seconds": 420,
+    "initial_wait_sec": 20,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "_card_note": "`.algolia-grid` 한정이 필수다. 같은 카드가 `.kl-content-grab.hide`(SEO용 숨김 그리드)에 한 번 더 렌더링된다.",
+  "selectors": {
+    "product_card": ".algolia-grid .product[data-pid]",
+    "name": ".pdp-link .link",
+    "price": ".price",
+    "link": "a[href]"
+  },
+  "reference": {
+    "source": "attr",
+    "attrs": ["data-pid"]
+  },
+  "detail_selectors": {
+    "sizes": ".select-size option:not(:first-child)"
+  },
+  "categories": {
+    "Bag(Woman)": "https://kr.loropiana.com/ko/c/%EC%97%AC%EC%84%B1/%EB%A0%88%EB%8D%94-%EA%B5%BF-%EC%A6%88",
+    "Outerwear(Woman)": "https://kr.loropiana.com/ko/%EC%97%AC%EC%84%B1/%EC%BD%94%ED%8A%B8-and-%EC%95%84%EC%9A%B0%ED%84%B0%EC%9B%A8%EC%96%B4"
+  }
+}

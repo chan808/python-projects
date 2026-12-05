@@ -1,0 +1,51 @@
+{
+  "brand": {
+    "id": "bulgari",
+    "display_name": "Bulgari",
+    "scraper": "bulgari"
+  },
+  "google_sheets": {
+    "service_account_file": "credentials/service_account.json",
+    "spreadsheet_name": "불가리 상품 리스트"
+  },
+  "scraping_settings": {
+    "headless": false,
+    "scroll_pause_time": 3.0,
+    "max_products_per_category": 1000,
+    "max_scroll_loops": 40,
+    "initial_wait_sec": 30,
+    "inter_category_delay_sec": 5,
+    "fetch_detail": true,
+    "detail_page_delay_sec": 3,
+    "detail_checkpoint_interval": 5,
+    "download_images": true,
+    "process_images": true,
+    "popup_selectors": [
+      "#onetrust-accept-btn-handler",
+      "button[aria-label='Close']",
+      "button[aria-label='close']",
+      "button[class*='close']"
+    ],
+    "popup_xpaths": [
+      "//button[contains(., '동의')]",
+      "//button[contains(., 'Accept')]",
+      "//button[contains(., '닫기')]"
+    ]
+  },
+  "_selectors_help": "색상 p는 emotion 해시 클래스뿐이라 flag(배지)를 제외한 형제 p로 잡는다.",
+  "selectors": {
+    "product_card": ".product-tile",
+    "name": ".product-tile__title",
+    "price": ".product-tile__price",
+    "link": ".product-tile__anchor",
+    "colors": ".product-tile__details > p:not(.product-tile__flag)"
+  },
+  "reference": {
+    "source": "attr",
+    "attrs": ["data-sku"]
+  },
+  "categories": {
+    "Ring": "https://www.bulgari.com/ko-kr/%EC%A3%BC%EC%96%BC%EB%A6%AC/%EB%A7%81",
+    "Bracelet": "https://www.bulgari.com/ko-kr/%EC%A3%BC%EC%96%BC%EB%A6%AC/%EB%B8%8C%EB%A0%88%EC%9D%B4%EC%8A%AC%EB%A6%BF"
+  }
+}
